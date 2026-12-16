@@ -178,6 +178,8 @@ const auth = {
 
   mostrarApp(sessao = this.obterSessao()) {
     window.currentUser = sessao || { username: 'admin', role: 'admin', nome: 'Administrador' };
+    const controladoriaLink = document.getElementById('controladoria-link');
+    if (controladoriaLink) controladoriaLink.style.display = sessao?.role === 'admin' ? 'inline-flex' : 'none';
     document.getElementById('login-screen').classList.add('hidden');
     document.querySelector('header').style.display = 'flex';
     document.querySelector('nav').style.display = 'flex';

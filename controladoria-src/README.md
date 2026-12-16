@@ -4,7 +4,7 @@ Aplicação estática da Controladoria, publicada em `../controladoria/` para o 
 
 ## Acesso
 
-Não existe formulário de login próprio. A página verifica a sessão já usada pelo site Vila Ema em `localStorage` (`plano_session_auth_v2`) e, se não a encontrar, redireciona para o início do site. O botão na Controladoria volta à Vila Ema sem encerrar a sessão. Esse mecanismo é somente um bloqueio visual, não autenticação de segurança no servidor.
+O atalho e a rota exigem a sessão já usada pelo site Vila Ema em `localStorage` (`plano_session_auth_v2`) com perfil `admin`; os demais perfis voltam ao início do site. Para o administrador, a página também solicita a senha de acesso antes de abrir a conferência. O botão de retorno não encerra a sessão. Como a aplicação é estática, tanto o perfil como a senha são verificados no navegador: trata-se de um bloqueio visual, não de autenticação de segurança no servidor.
 
 ## Privacidade do print
 
