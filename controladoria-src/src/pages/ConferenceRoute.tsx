@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { ArrowRight, LockKeyhole, ShieldAlert } from "lucide-react";
+import { ArrowRight, LockKeyhole } from "lucide-react";
 import Home from "./Home";
 
 const CONTROLADORIA_LOGIN = "controladoria";
@@ -47,6 +47,12 @@ export default function ConferenceRoute() {
           <h1 id="controladoria-access-title">Entrar na Controladoria</h1>
           <p className="auth-card-copy">Informe o login e a senha da Controladoria para abrir a conferência.</p>
 
+          <div className="controladoria-signature">
+            <span>Criação e desenvolvimento</span>
+            <strong>ADM Gustavo Mingas</strong>
+            <small>Gestão com propósito e excelência</small>
+          </div>
+
           <form className="auth-form" onSubmit={handleSubmit}>
             <label htmlFor="controladoria-login">Login</label>
             <input
@@ -81,11 +87,10 @@ export default function ConferenceRoute() {
           </form>
 
           <a className="button button-quiet auth-back-link" href="/controle-materiais/">Voltar para o login da Vila Ema</a>
-          <p className="auth-footnote"><ShieldAlert size={14} /><span>Bloqueio visual no navegador; não substitui autenticação segura no servidor.</span></p>
         </section>
       </main>
 
-      <footer className="auth-footer"><span>CONTROLADORIA · VILA EMA</span><span>Área de conferência assistida</span></footer>
+      <footer className="auth-footer"><span>CONTROLADORIA</span><span>Área de conferência assistida</span></footer>
     </div>
   );
 }

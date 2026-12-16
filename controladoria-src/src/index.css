@@ -285,3 +285,64 @@ body { background: var(--canvas); color: var(--ink); }
 @media (max-width: 540px) {
   .topbar .brand-logo, .auth-topbar .brand-logo { width: 104px; height: 32px; }
 }
+
+
+/* Tela de acesso da Controladoria: azul da Vila Ema com painel azul-claro. */
+.controladoria-password-page {
+  background: linear-gradient(135deg, #1F3864 0%, #2E75B6 100%);
+}
+.controladoria-password-page .auth-topbar {
+  background: #1F3864;
+  border-bottom-color: #5478a7;
+}
+.controladoria-password-page .auth-context { color: #e4eefb; }
+.controladoria-password-page .auth-card {
+  background: #edf4fc;
+  border-color: #bfd2eb;
+  box-shadow: 0 20px 60px #10284c66, 0 2px 8px #10284c22;
+}
+.controladoria-password-page .auth-card-mark {
+  color: #1F3864;
+  background: #dce9f8;
+}
+.controladoria-password-page .auth-status { color: #2E75B6; }
+.controladoria-password-page .auth-card h1 { color: #1F3864; }
+.controladoria-password-page .auth-card-copy { color: #526b89; }
+.controladoria-password-page .auth-form label { color: #355477; }
+.controladoria-password-page .auth-form input { border-color: #c1d3e8; }
+.controladoria-password-page .auth-footer {
+  color: #d9e7f8;
+  background: #1F3864;
+  border-top-color: #5478a7;
+}
+.controladoria-password-page .auth-footer span:first-child { color: #fff; }
+.controladoria-signature {
+  margin: 14px auto 18px;
+  padding: 13px 14px 14px;
+  border-top: 1px solid #c1d3e8;
+  border-bottom: 1px solid #c1d3e8;
+  text-align: center;
+  background: linear-gradient(180deg, #e4eefb 0%, #edf4fc 100%);
+}
+.controladoria-signature span {
+  display: block;
+  color: #617a98;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.controladoria-signature strong {
+  display: block;
+  margin-top: 4px;
+  color: #1F3864;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: .01em;
+}
+.controladoria-signature small {
+  display: block;
+  margin-top: 3px;
+  color: #355477;
+  font-size: 10px;
+}
