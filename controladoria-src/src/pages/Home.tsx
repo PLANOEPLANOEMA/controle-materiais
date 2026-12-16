@@ -341,7 +341,7 @@ export default function Home() {
   const inssRetention = hasInssRetention(fieldValue("retencoes"));
   const isConstructionService = /07[.\s]?02/.test(fieldValue("codigo")) || /constru|obra|empreitad/i.test(fieldValue("descricao"));
   const missingWorkFields = ["cno", "inscricao_obra", "endereco_obra"].filter((id) => !fieldValue(id));
-  const userLabel = auth.user?.nome || auth.user?.username || auth.user?.name || auth.user?.email || "Sessão Vila Ema";
+  const userLabel = auth.user?.nome || auth.user?.username || auth.user?.name || auth.user?.email || "Controladoria";
   const avatarInitials = userLabel.split(/\s+/).slice(0, 2).map((part) => part[0] ?? "").join("").toUpperCase();
   const returnToVilaEma = () => window.location.replace("/controle-materiais/");
 
