@@ -3,7 +3,7 @@ import type { Block, Line } from "tesseract.js";
 export type ExtractedField = {
   value: string;
   confidence: number;
-  evidence?: { label: string; top: number; left: number; width: number; height: number };
+  evidence?: { label: string; top: number; left: number; width: number; height: number; pageIndex?: number };
 };
 export type ExtractedNfse = Record<string, ExtractedField | undefined>;
 

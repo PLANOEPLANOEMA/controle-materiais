@@ -28,13 +28,44 @@ import { useAuth } from "@/_core/hooks/useAuth";
 
 const ASSET_BASE = import.meta.env.BASE_URL;
 const EXAMPLE_IMAGE = `${ASSET_BASE}assets/nfse-exemplo.png`;
+async function renderPdfPages(file: File) {
+  const [pdfjsLib, pdfWorker] = await Promise.all([import("pdfjs-dist"), import("pdfjs-dist/build/pdf.worker.min.mjs?url")]);
+  pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker.default;
+  const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+  if (pdf.numPages > 10) throw new Error("Este PDF tem mais de 10 páginas. Envie um arquivo com até 10 páginas para manter a leitura rápida neste navegador.");
+  const urls: string[] = [];
+  try {
+    for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+      const page = await pdf.getPage(pageNumber);
+      const baseViewport = page.getViewport({ scale: 1 });
+      const scale = Math.min(2.2, 2400 / Math.max(baseViewport.width, baseViewport.height));
+      const viewport = page.getViewport({ scale });
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.ceil(viewport.width);
+      canvas.height = Math.ceil(viewport.height);
+      const context = canvas.getContext("2d", { alpha: false });
+      if (!context) throw new Error("Não foi possível renderizar uma página do PDF.");
+      await page.render({ canvas, canvasContext: context, viewport }).promise;
+      const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((value) => value ? resolve(value) : reject(new Error("Não foi possível preparar uma página do PDF.")), "image/png"));
+      urls.push(URL.createObjectURL(blob));
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+    return urls;
+  } catch (error) {
+    urls.forEach((url) => URL.revokeObjectURL(url));
+    throw error;
+  } finally {
+    await pdf.destroy();
+  }
+}
 
 type Field = {
   id: string;
   label: string;
   value: string;
   status: "claro" | "revisar" | "nao-localizado" | "nao-aplicavel";
-  evidence?: { label: string; top: number; left: number; width: number; height: number };
+  evidence?: { label: string; top: number; left: number; width: number; height: number; pageIndex?: number };
   multiline?: boolean;
 };
 
@@ -300,6 +331,8 @@ export default function Home() {
   const [activeEvidence, setActiveEvidence] = useState<Field["evidence"] | null>(null);
   const [zoom, setZoom] = useState(1);
   const [documentSrc, setDocumentSrc] = useState(EXAMPLE_IMAGE);
+  const [pageSources, setPageSources] = useState<string[]>([EXAMPLE_IMAGE]);
+  const [viewerPage, setViewerPage] = useState(0);
   const [fileName, setFileName] = useState("nfse-exemplo.png");
   const [pasteMessage, setPasteMessage] = useState("Clique aqui e pressione Ctrl+V para colar uma imagem.");
   const [customFile, setCustomFile] = useState(false);
@@ -313,11 +346,11 @@ export default function Home() {
   const workerRef = useRef<Awaited<ReturnType<typeof createWorker>> | null>(null);
   const requestRef = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
-  const objectUrl = useRef<string | null>(null);
+  const objectUrls = useRef<string[]>([]);
 
   useEffect(() => () => {
     requestRef.current += 1;
-    if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
+    objectUrls.current.forEach((url) => URL.revokeObjectURL(url));
     if (workerRef.current) void workerRef.current.terminate();
   }, []);
 
@@ -330,7 +363,8 @@ export default function Home() {
     setReviewNotice(false);
   };
 
-  const runOcr = async (source: string) => {
+  const runOcr = async (sources: string | string[]) => {
+    const pageUrls = Array.isArray(sources) ? sources : [sources];
     const requestId = ++requestRef.current;
     setOcrState("loading");
     setOcrProgress(0);
@@ -345,14 +379,7 @@ export default function Home() {
         await workerRef.current.terminate();
         workerRef.current = null;
       }
-      const image = new Image();
-      image.src = source;
-      await new Promise<void>((resolve, reject) => {
-        image.onload = () => resolve();
-        image.onerror = () => reject(new Error("Não foi possível abrir a imagem selecionada."));
-      });
-      if (requestId !== requestRef.current) return;
-      const preparedImage = prepareImageForOcr(image);
+      let ocrPageIndex = 0;
       const worker = await createWorker("por", 1, {
         workerPath: `${ASSET_BASE}ocr/worker.min.js`,
         corePath: `${ASSET_BASE}ocr/core`,
@@ -361,20 +388,41 @@ export default function Home() {
         cachePath: "auditai-ocr-por-v1",
         logger: (message) => {
           if (requestId !== requestRef.current) return;
-          setOcrProgress(Math.round((message.progress ?? 0) * 100));
-          setOcrMessage(message.status === "recognizing text" ? "Lendo texto do print…" : "Preparando reconhecimento em português…");
+          setOcrProgress(Math.round(((ocrPageIndex + (message.progress ?? 0)) / pageUrls.length) * 100));
+          setOcrMessage(pageUrls.length > 1 ? `Lendo página ${Math.min(ocrPageIndex + 1, pageUrls.length)} de ${pageUrls.length}…` : message.status === "recognizing text" ? "Lendo texto do print…" : "Preparando reconhecimento em português…");
         },
       });
       workerRef.current = worker;
-      const { data } = await worker.recognize(preparedImage, { rotateAuto: true }, { blocks: true });
+      let extracted: ReturnType<typeof parseNfseOcr> = {};
+      const pageTexts: string[] = [];
+      for (let pageIndex = 0; pageIndex < pageUrls.length; pageIndex++) {
+        ocrPageIndex = pageIndex;
+        const image = new Image();
+        image.src = pageUrls[pageIndex];
+        await new Promise<void>((resolve, reject) => {
+          image.onload = () => resolve();
+          image.onerror = () => reject(new Error("Não foi possível abrir uma página do arquivo."));
+        });
+        if (requestId !== requestRef.current) return;
+        const preparedImage = prepareImageForOcr(image);
+        const { data } = await worker.recognize(preparedImage, { rotateAuto: true }, { blocks: true });
+        if (requestId !== requestRef.current) return;
+        pageTexts.push(data.text ?? "");
+        setOcrText(pageTexts.join("\n\n"));
+        setOcrMessage(pageUrls.length > 1 ? `Refinando os campos da página ${pageIndex + 1} de ${pageUrls.length}…` : "Refinando número, datas, CNPJs, local e valores em recortes ampliados…");
+        const focusedCnpjs = await readFocusedCnpjs(worker, preparedImage, data.blocks);
+        if (requestId !== requestRef.current) return;
+        const focusedReads = await readFocusedNfseFields(worker, preparedImage);
+        if (requestId !== requestRef.current) return;
+        const pageExtracted = parseNfseOcr(data.text ?? "", data.blocks, preparedImage.width, preparedImage.height, focusedCnpjs, focusedReads);
+        for (const [fieldId, field] of Object.entries(pageExtracted)) {
+          if (!field?.value || extracted[fieldId]?.value) continue;
+          extracted[fieldId] = field.evidence ? { ...field, evidence: { ...field.evidence, pageIndex } } : field;
+        }
+      }
       if (requestId !== requestRef.current) return;
-      setOcrText(data.text ?? "");
-      setOcrMessage("Refinando número, datas, CNPJs, local e valores em recortes ampliados…");
-      const focusedCnpjs = await readFocusedCnpjs(worker, preparedImage, data.blocks);
-      if (requestId !== requestRef.current) return;
-      const focusedReads = await readFocusedNfseFields(worker, preparedImage);
-      if (requestId !== requestRef.current) return;
-      const extracted = parseNfseOcr(data.text ?? "", data.blocks, preparedImage.width, preparedImage.height, focusedCnpjs, focusedReads);
+      const allPageText = pageTexts.join("\n\n");
+      extracted.rawText = { value: allPageText.trim(), confidence: 100 };
       const extractedCount = Object.entries(extracted).filter(([key, field]) => key !== "rawText" && Boolean(field?.value)).length;
       const alwaysReview = new Set(["numero", "competencia", "emissao", "vencimento", "prestador_nome", "prestador_cnpj", "simples", "tomador_nome", "tomador_cnpj", "tomador_endereco", "codigo", "local_prestacao", "descricao", "cno", "inscricao_obra", "endereco_obra", "valor_operacao", "valor_total", "retencoes", "info_tributos"]);
       const serviceMunicipality = municipalityName(extracted.local_prestacao?.value ?? "");
@@ -393,7 +441,7 @@ export default function Home() {
       })));
       setOcrState("done");
       setOcrProgress(100);
-      setOcrMessage(`Leitura concluída neste navegador — ${extractedCount} de ${totalFieldCount} campos localizados. Confira o que foi lido e preencha manualmente o que não aparecer.`);
+      setOcrMessage(`${pageUrls.length > 1 ? `PDF lido página a página (${pageUrls.length} páginas)` : "Leitura concluída neste navegador"} — ${extractedCount} de ${totalFieldCount} campos localizados. Confira o que foi lido e preencha manualmente o que não aparecer.`);
       await worker.terminate();
       workerRef.current = null;
     } catch (error) {
@@ -408,22 +456,40 @@ export default function Home() {
     void runOcr(EXAMPLE_IMAGE);
   }, []);
 
-  const handleFile = (file?: File, pasted = false) => {
+  const handleFile = async (file?: File, pasted = false) => {
     if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      window.alert("Por enquanto, este protótipo aceita prints em PNG, JPG ou WEBP. PDF não é processado nesta versão.");
+    const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+    if (!file.type.startsWith("image/") && !isPdf) {
+      window.alert("Envie um arquivo PDF ou uma imagem PNG, JPG ou WEBP.");
       return;
     }
-    setPasteMessage(pasted ? "Print colado; iniciando a leitura local no navegador." : "Imagem carregada localmente. Você também pode colar outra com Ctrl+V.");
-    if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
-    const url = URL.createObjectURL(file);
-    objectUrl.current = url;
-    setDocumentSrc(url);
-    setFileName(file.name || "print-colado.png");
-    setCustomFile(true);
-    setActiveEvidence(null);
-    setZoom(1);
-    void runOcr(url);
+    requestRef.current += 1;
+    if (workerRef.current) {
+      await workerRef.current.terminate();
+      workerRef.current = null;
+    }
+    setOcrState("loading");
+    setOcrProgress(0);
+    setOcrMessage(isPdf ? "Preparando páginas do PDF neste navegador…" : "Preparando imagem neste navegador…");
+    setPasteMessage(pasted ? "Imagem colada; iniciando a leitura local no navegador." : "Arquivo carregado localmente no navegador.");
+    objectUrls.current.forEach((url) => URL.revokeObjectURL(url));
+    objectUrls.current = [];
+    try {
+      const urls = isPdf ? await renderPdfPages(file) : [URL.createObjectURL(file)];
+      objectUrls.current = urls;
+      setPageSources(urls);
+      setViewerPage(0);
+      setDocumentSrc(urls[0]);
+      setFileName(file.name || (isPdf ? "documento.pdf" : "print-colado.png"));
+      setPasteMessage(isPdf ? `PDF carregado localmente; OCR de ${urls.length} ${urls.length === 1 ? "página" : "páginas"} neste navegador.` : pasted ? "Print colado; iniciando a leitura local no navegador." : "Imagem carregada localmente. Você também pode colar outra com Ctrl+V.");
+      setCustomFile(true);
+      setActiveEvidence(null);
+      setZoom(1);
+      void runOcr(urls);
+    } catch (error) {
+      console.error("Local file preparation failed", error);
+      window.alert(error instanceof Error ? error.message : "Não foi possível abrir o arquivo selecionado.");
+    }
   };
 
   const handlePaste = (event: ClipboardEvent<HTMLDivElement>) => {
@@ -437,9 +503,11 @@ export default function Home() {
   };
 
   const resetDemo = () => {
-    if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
-    objectUrl.current = null;
-    setDocumentSrc(EXAMPLE_IMAGE)
+    objectUrls.current.forEach((url) => URL.revokeObjectURL(url));
+    objectUrls.current = [];
+    setDocumentSrc(EXAMPLE_IMAGE);
+    setPageSources([EXAMPLE_IMAGE]);
+    setViewerPage(0);
     setFileName("nfse-exemplo.png");
     setCustomFile(false);
     setPasteMessage("Clique aqui e pressione Ctrl+V para colar uma imagem.");
@@ -495,24 +563,13 @@ export default function Home() {
           <button className="button button-quiet" onClick={resetDemo}><RotateCcw size={15} /> Restaurar demonstração</button>
         </section>
 
-        <div className="support-banner" role="note">
-          <div className="support-icon"><Info size={17} /></div>
-          <div><strong>Somente apoio à conferência</strong><span>A Controladoria não aprova nem reprova notas, não libera pagamentos e não se conecta ao sistema de aprovação da empresa.</span></div>
-          <span className="support-tag">DECISÃO HUMANA</span>
-        </div>
-
-        <div className="demo-note"><span className="demo-note-dot" />
-          <span><strong>OCR local.</strong> O print é processado neste navegador. A imagem não é enviada para IA na nuvem.</span>
-          {customFile && <span className="local-file-label"><ShieldAlert size={13} /> Print local — não enviado</span>}
-        </div>
-
         <div className="workspace">
-          <section className="document-panel panel" aria-label="Visualização do print">
+          <section className="document-panel panel" aria-label="Visualização do documento">
             <div className="panel-header document-panel-header">
-              <div className="panel-title-wrap"><div className="section-icon document-icon"><FileImage size={16} /></div><div><h2>Print da nota</h2><p>Uma página · evidências destacadas em vermelho no exemplo</p></div></div>
+              <div className="panel-title-wrap"><div className="section-icon document-icon"><FileImage size={16} /></div><div><h2>Documento da nota</h2><p>Print ou PDF · processamento local neste navegador</p></div></div>
               <button className="icon-button" title="Substituir print" aria-label="Substituir print" onClick={() => fileInput.current?.click()}><ArrowDownToLine size={16} /></button>
             </div>
-            <div className="document-file-row"><div className="file-chip"><FileImage size={14} /><span title={fileName}>{fileName}</span></div><span className="page-count">1 página</span></div>
+            <div className="document-file-row"><div className="file-chip"><FileImage size={14} /><span title={fileName}>{fileName}</span></div><span className="page-count">{pageSources.length} {pageSources.length === 1 ? "página" : "páginas"}</span></div>
             <button className="paste-target" type="button" onClick={(event) => event.currentTarget.focus()} aria-label="Área para colar o print da nota">
               <ClipboardPaste size={16} />
               <span className="paste-target-copy"><strong>Colar print da área de transferência</strong><small>{pasteMessage}</small></span>
@@ -530,14 +587,15 @@ export default function Home() {
             <div className="viewer-footer">
               <span className="viewer-hint"><Focus size={14} /> Selecione “Ver evidência” para localizar um campo</span>
               <div className="zoom-controls">
+                {pageSources.length > 1 && <><button className="zoom-button" onClick={() => { const next = Math.max(0, viewerPage - 1); setViewerPage(next); setDocumentSrc(pageSources[next]); setActiveEvidence(null); }} aria-label="Página anterior" disabled={viewerPage === 0}><ChevronUp size={14} /></button><span>Página {viewerPage + 1}/{pageSources.length}</span><button className="zoom-button" onClick={() => { const next = Math.min(pageSources.length - 1, viewerPage + 1); setViewerPage(next); setDocumentSrc(pageSources[next]); setActiveEvidence(null); }} aria-label="Próxima página" disabled={viewerPage === pageSources.length - 1}><ChevronDown size={14} /></button></>}
                 <button className="zoom-button" onClick={() => setZoom((v) => Math.max(0.65, +(v - 0.15).toFixed(2)))} aria-label="Diminuir zoom"><Minus size={14} /></button>
                 <span>{Math.round(zoom * 100)}%</span>
                 <button className="zoom-button" onClick={() => setZoom((v) => Math.min(1.9, +(v + 0.15).toFixed(2)))} aria-label="Aumentar zoom"><Plus size={14} /></button>
                 <button className="fit-button" onClick={() => setZoom(1)}>Ajustar</button>
               </div>
             </div>
-            <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(event) => handleFile(event.target.files?.[0])} />
-            <button className="replace-document" onClick={() => fileInput.current?.click()}><CloudUpload size={15} /> Escolher outro print</button>
+            <input ref={fileInput} type="file" accept="application/pdf,image/png,image/jpeg,image/webp,.pdf" hidden onChange={(event) => { void handleFile(event.target.files?.[0]); event.target.value = ""; }} />
+            <button className="replace-document" onClick={() => fileInput.current?.click()}><CloudUpload size={15} /> Escolher outro print ou PDF</button>
           </section>
 
           <section className="data-panel panel" aria-label="Dados para conferência">
@@ -567,7 +625,7 @@ export default function Home() {
                           {field.id === "vencimento" && !field.value && ocrState === "done" && <small style={{ display: "block", marginTop: 5, color: "#7a5b18", lineHeight: 1.4 }}>Não localizado pelo OCR. Confira o print; se não houver vencimento indicado, digite “Não consta”.</small>}
                           <div className="field-meta">
                             {editedFields.includes(field.id) ? <span className="edited-label"><Pencil size={11} /> Editado manualmente</span> : <span className="source-label"><ScanLine size={11} /> {field.status === "nao-aplicavel" ? "Dispensado para o município" : field.value ? "Lido pelo OCR" : "Não localizado"}</span>}
-                            {field.evidence && <button className={`evidence-link ${activeEvidence?.label === field.evidence.label ? "is-active" : ""}`} onClick={() => {setActiveEvidence(field.evidence ?? null); document.querySelector(".document-panel")?.scrollIntoView({ behavior: "smooth", block: "nearest" });}}><Focus size={11} /> Ver evidência</button>}
+                            {field.evidence && <button className={`evidence-link ${activeEvidence?.label === field.evidence.label ? "is-active" : ""}`} onClick={() => {const page = field.evidence?.pageIndex ?? 0; setViewerPage(page); setDocumentSrc(pageSources[page] ?? pageSources[0]); setActiveEvidence(field.evidence ?? null); document.querySelector(".document-panel")?.scrollIntoView({ behavior: "smooth", block: "nearest" });}}><Focus size={11} /> Ver evidência</button>}
                           </div>
                         </div>;
                       })}
@@ -623,7 +681,7 @@ export default function Home() {
             </div>
           </section>
         </div>
-        <footer className="page-footer"><span><ShieldAlert size={13} /> Ferramenta de apoio. A conferência e as decisões continuam sob responsabilidade do usuário.</span><span>OCR local · sem envio da imagem para IA na nuvem</span></footer>
+        <footer className="page-footer"><span><ShieldAlert size={13} /> Ferramenta de apoio. A conferência e as decisões continuam sob responsabilidade do usuário.</span></footer>
       </main>
     </div>
   );
