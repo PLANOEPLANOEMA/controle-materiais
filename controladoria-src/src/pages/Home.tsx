@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ClipboardEvent } from "react";
 import {
   AlertCircle,
   ArrowDownToLine,
@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ChevronUp,
   CircleHelp,
+  ClipboardPaste,
   CloudUpload,
   FileImage,
   FileText,
@@ -204,6 +205,7 @@ export default function Home() {
   const [zoom, setZoom] = useState(1);
   const [documentSrc, setDocumentSrc] = useState(EXAMPLE_IMAGE);
   const [fileName, setFileName] = useState("nfse-exemplo.png");
+  const [pasteMessage, setPasteMessage] = useState("Clique aqui e pressione Ctrl+V para colar uma imagem.");
   const [customFile, setCustomFile] = useState(false);
   const [showTaxes, setShowTaxes] = useState(true);
   const [reviewNotice, setReviewNotice] = useState(false);
@@ -302,21 +304,32 @@ export default function Home() {
     void runOcr(EXAMPLE_IMAGE);
   }, []);
 
-  const handleFile = (file?: File) => {
+  const handleFile = (file?: File, pasted = false) => {
     if (!file) return;
     if (!file.type.startsWith("image/")) {
       window.alert("Por enquanto, este protótipo aceita prints em PNG, JPG ou WEBP. PDF não é processado nesta versão.");
       return;
     }
+    setPasteMessage(pasted ? "Print colado; iniciando a leitura local no navegador." : "Imagem carregada localmente. Você também pode colar outra com Ctrl+V.");
     if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
     const url = URL.createObjectURL(file);
     objectUrl.current = url;
     setDocumentSrc(url);
-    setFileName(file.name);
+    setFileName(file.name || "print-colado.png");
     setCustomFile(true);
     setActiveEvidence(null);
     setZoom(1);
     void runOcr(url);
+  };
+
+  const handlePaste = (event: ClipboardEvent<HTMLDivElement>) => {
+    const target = event.target;
+    if (target instanceof HTMLElement && (target.isContentEditable || target.closest("input, textarea, [contenteditable='true']"))) return;
+    const imageItem = Array.from(event.clipboardData.items).find((item) => item.kind === "file" && item.type.startsWith("image/"));
+    const imageFile = imageItem?.getAsFile() ?? Array.from(event.clipboardData.files).find((file) => file.type.startsWith("image/"));
+    if (!imageFile) return;
+    event.preventDefault();
+    handleFile(imageFile, true);
   };
 
   const resetDemo = () => {
@@ -325,6 +338,7 @@ export default function Home() {
     setDocumentSrc(EXAMPLE_IMAGE)
     setFileName("nfse-exemplo.png");
     setCustomFile(false);
+    setPasteMessage("Clique aqui e pressione Ctrl+V para colar uma imagem.");
     setGroups(initialGroups);
     setActiveEvidence(null);
     setZoom(1);
@@ -346,7 +360,7 @@ export default function Home() {
   const returnToVilaEma = () => window.location.replace("/controle-materiais/");
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" onPaste={handlePaste}>
       <header className="topbar">
         <div className="brand-lockup brand-lockup-controladoria">
           <img className="brand-logo" src={`${ASSET_BASE}assets/planoeplano-logo.png`} alt="Plano & Plano" />
@@ -391,6 +405,11 @@ export default function Home() {
               <button className="icon-button" title="Substituir print" aria-label="Substituir print" onClick={() => fileInput.current?.click()}><ArrowDownToLine size={16} /></button>
             </div>
             <div className="document-file-row"><div className="file-chip"><FileImage size={14} /><span title={fileName}>{fileName}</span></div><span className="page-count">1 página</span></div>
+            <button className="paste-target" type="button" onClick={(event) => event.currentTarget.focus()} aria-label="Área para colar o print da nota">
+              <ClipboardPaste size={16} />
+              <span className="paste-target-copy"><strong>Colar print da área de transferência</strong><small>{pasteMessage}</small></span>
+              <kbd>Ctrl+V</kbd>
+            </button>
             <div className="viewer-wrap">
               <div className="viewer-canvas">
                 <div className="image-stage" style={{ transform: `scale(${zoom})` }}>
