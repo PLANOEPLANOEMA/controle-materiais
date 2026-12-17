@@ -353,3 +353,7 @@ body { background: var(--canvas); color: var(--ink); }
   color: #355477;
   font-size: 10px;
 }
+.read-status.nao-aplicavel { color: #527f70; }
+.worksite-not-required { border-color: #d8e8df; background: #f3faf6; }
+.worksite-not-required .findings-icon { background: #e3f0e8; color: #4c806a; }
+.worksite-not-required strong { color: #426f5a; }

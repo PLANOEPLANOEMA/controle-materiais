@@ -23,7 +23,7 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import { createWorker, PSM, type Block } from "tesseract.js";
-import { hasInssRetention, parseNfseOcr } from "@/lib/nfse-ocr";
+import { hasInssRetention, parseNfseOcr, type ExtractedField } from "@/lib/nfse-ocr";
 import { useAuth } from "@/_core/hooks/useAuth";
 
 const ASSET_BASE = import.meta.env.BASE_URL;
@@ -33,7 +33,7 @@ type Field = {
   id: string;
   label: string;
   value: string;
-  status: "claro" | "revisar" | "nao-localizado";
+  status: "claro" | "revisar" | "nao-localizado" | "nao-aplicavel";
   evidence?: { label: string; top: number; left: number; width: number; height: number };
   multiline?: boolean;
 };
@@ -109,18 +109,108 @@ function enlargeWordCrop(image: HTMLCanvasElement, bbox: { x0: number; y0: numbe
   return crop;
 }
 
+type OcrRegion = { left: number; top: number; width: number; height: number; label: string };
+
+function cropImageRegion(image: HTMLCanvasElement, region: OcrRegion, scale = 2) {
+  const sx = Math.max(0, Math.round(region.left * image.width));
+  const sy = Math.max(0, Math.round(region.top * image.height));
+  const sw = Math.max(1, Math.min(image.width - sx, Math.round(region.width * image.width)));
+  const sh = Math.max(1, Math.min(image.height - sy, Math.round(region.height * image.height)));
+  const crop = document.createElement("canvas");
+  crop.width = Math.round(sw * scale);
+  crop.height = Math.round(sh * scale);
+  const context = crop.getContext("2d", { willReadFrequently: true });
+  if (!context) return undefined;
+  context.fillStyle = "#fff";
+  context.fillRect(0, 0, crop.width, crop.height);
+  context.imageSmoothingEnabled = true;
+  context.imageSmoothingQuality = "high";
+  context.drawImage(image, sx, sy, sw, sh, 0, 0, crop.width, crop.height);
+  return crop;
+}
+
+function evidenceForRegion(region: OcrRegion) {
+  return { label: region.label, top: region.top * 100, left: region.left * 100, width: region.width * 100, height: region.height * 100 };
+}
+
 async function readFocusedCnpjs(worker: Awaited<ReturnType<typeof createWorker>>, image: HTMLCanvasElement, blocks: Block[] | null) {
   const readings: Record<string, { value: string; confidence: number }> = {};
   await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_LINE, tessedit_char_whitelist: "0123456789./-" });
   try {
     for (const fieldId of ["prestador_cnpj", "tomador_cnpj"] as const) {
-      const word = findCnpjWord(blocks, fieldId, image.width, image.height);
-      const crop = word && enlargeWordCrop(image, word.bbox);
+      const region: OcrRegion = fieldId === "prestador_cnpj"
+        ? { left: 0.22, top: 0.12, width: 0.25, height: 0.045, label: "CNPJ do prestador" }
+        : { left: 0.22, top: 0.25, width: 0.25, height: 0.045, label: "CNPJ do tomador" };
+      const crop = cropImageRegion(image, region, 2)
+        ?? (() => { const word = findCnpjWord(blocks, fieldId, image.width, image.height); return word && enlargeWordCrop(image, word.bbox); })();
       if (!crop) continue;
       const { data } = await worker.recognize(crop, {}, { blocks: false });
       const digits = (data.text ?? "").replace(/\D/g, "");
       if (digits.length === 14) readings[fieldId] = { value: digits, confidence: data.confidence ?? 0 };
+      else {
+        const word = findCnpjWord(blocks, fieldId, image.width, image.height);
+        const wordCrop = word && enlargeWordCrop(image, word.bbox);
+        if (!wordCrop) continue;
+        const fallback = await worker.recognize(wordCrop, {}, { blocks: false });
+        const fallbackDigits = (fallback.data.text ?? "").replace(/\D/g, "");
+        if (fallbackDigits.length === 14) readings[fieldId] = { value: fallbackDigits, confidence: fallback.data.confidence ?? 0 };
+      }
     }
+  } finally {
+    await worker.setParameters({ tessedit_pageseg_mode: PSM.AUTO, tessedit_char_whitelist: "" });
+  }
+  return readings;
+}
+
+async function readFocusedNfseFields(worker: Awaited<ReturnType<typeof createWorker>>, image: HTMLCanvasElement) {
+  const readings: Partial<Record<"numero" | "competencia" | "emissao" | "valor_operacao" | "valor_total" | "local_prestacao", ExtractedField>> = {};
+  const recognizeRegion = async (region: OcrRegion, mode: PSM, whitelist = "") => {
+    const crop = cropImageRegion(image, region, 2);
+    if (!crop) return { text: "", confidence: 0 };
+    await worker.setParameters({ tessedit_pageseg_mode: mode, tessedit_char_whitelist: whitelist });
+    const { data } = await worker.recognize(crop, {}, { blocks: false });
+    return { text: (data.text ?? "").trim(), confidence: data.confidence ?? 0 };
+  };
+  const focusedField = (value: string, confidence: number, region: OcrRegion): ExtractedField => ({ value, confidence, evidence: evidenceForRegion(region) });
+  const numberRegion: OcrRegion = { left: 0, top: 0.014, width: 0.16, height: 0.018, label: "Número da NFS-e" };
+  const competenceRegion: OcrRegion = { left: 0.23, top: 0.014, width: 0.27, height: 0.018, label: "Competência" };
+  const issueRegion: OcrRegion = { left: 0.47, top: 0.014, width: 0.42, height: 0.018, label: "Data e hora da emissão" };
+  const locationRegion: OcrRegion = { left: 0.66, top: 0.34, width: 0.33, height: 0.12, label: "Local da prestação" };
+  const amountRegion: OcrRegion = { left: 0.20, top: 0.92, width: 0.56, height: 0.08, label: "Valores da operação e valor líquido" };
+  try {
+    const numberRead = await recognizeRegion(numberRegion, PSM.SINGLE_LINE, "0123456789");
+    const number = numberRead.text.match(/\b\d{1,12}\b/)?.[0];
+    if (number) readings.numero = focusedField(number, numberRead.confidence, numberRegion);
+
+    const competenceRead = await recognizeRegion(competenceRegion, PSM.SINGLE_LINE, "0123456789/.-");
+    const competence = competenceRead.text.match(/\b\d{2}[/.\-]\d{2}[/.\-]\d{4}\b/)?.[0];
+    if (competence) readings.competencia = focusedField(competence, competenceRead.confidence, competenceRegion);
+
+    const issueRead = await recognizeRegion(issueRegion, PSM.SINGLE_LINE, "0123456789/.:-");
+    const issue = issueRead.text.match(/\b\d{2}[/.\-]\d{2}[/.\-]\d{4}\s+\d{2}:\d{2}:\d{2}\b/)?.[0];
+    if (issue) readings.emissao = focusedField(issue, issueRead.confidence, issueRegion);
+
+    const locationRead = await recognizeRegion(locationRegion, PSM.SINGLE_BLOCK);
+    const locationLine = locationRead.text.split(/\r?\n/).map((line) => line.trim()).find((line) => /\b[A-ZÀ-Ú][A-ZÀ-Ú .'-]{2,}\s*[-/]\s*[A-Z]{2}\b/i.test(line) && !/LOCAL|SIGLA|PAIS/i.test(line));
+    if (locationLine) readings.local_prestacao = focusedField(locationLine.replace(/\s{2,}/g, " "), locationRead.confidence, locationRegion);
+
+    const amountRead = await recognizeRegion(amountRegion, PSM.SINGLE_BLOCK);
+    const amountMatches = [...amountRead.text.matchAll(/(?:R\$\s*)?(\d{1,3}(?:\.\d{3})*,\d{2})/gi)];
+    const operationLine = amountRead.text.split(/\r?\n/).findIndex((line) => /OPERACAO|SERVICO/i.test(line.normalize("NFD").replace(/[\u0300-\u036f]/g, "")));
+    const operationAmount = operationLine >= 0
+      ? amountRead.text.split(/\r?\n/).slice(operationLine, operationLine + 2).join(" ").match(/(?:R\$\s*)?(\d{1,3}(?:\.\d{3})*,\d{2})/i)?.[1]
+      : undefined;
+    const amount = operationAmount ?? amountMatches[0]?.[1];
+    if (amount) {
+      const formatted = `R$ ${amount}`;
+      readings.valor_operacao = focusedField(formatted, amountRead.confidence, amountRegion);
+    }
+    const amountLines = amountRead.text.split(/\r?\n/);
+    const liquidLine = amountLines.findIndex((line) => /LIQUIDO.*NFS|NFS.*LIQUIDO/i.test(line.normalize("NFD").replace(/[\u0300-\u036f]/g, "")));
+    const liquidAmount = liquidLine >= 0
+      ? amountLines.slice(liquidLine, liquidLine + 2).join(" ").match(/(?:R\$\s*)?(\d{1,3}(?:\.\d{3})*,\d{2})/i)?.[1]
+      : amountMatches.map((match) => match[1]).find((candidate) => candidate !== amount);
+    if (liquidAmount) readings.valor_total = focusedField(`R$ ${liquidAmount}`, amountRead.confidence, amountRegion);
   } finally {
     await worker.setParameters({ tessedit_pageseg_mode: PSM.AUTO, tessedit_char_whitelist: "" });
   }
@@ -165,6 +255,7 @@ const initialGroups: Group[] = [
     icon: ScanLine,
     fields: [
       { id: "codigo", label: "Código de tributação nacional", value: "07.02.02", status: "revisar", evidence: { label: "Código do serviço", top: 60, left: 25.8, width: 22, height: 7 } },
+      { id: "local_prestacao", label: "Local da prestação", value: "", status: "nao-localizado" },
       { id: "descricao", label: "Descrição do serviço", value: "Execução, por empreitada ou subempreitada, de obras de construção civil, hidráulica ou elétrica e outras semelhantes. Revisão de pavimentos e instalação de portas internas e externas.", status: "revisar", multiline: true, evidence: { label: "Descrição do serviço", top: 59, left: 1.2, width: 97, height: 17 } },
     ],
   },
@@ -184,7 +275,7 @@ const initialGroups: Group[] = [
     icon: FileText,
     fields: [
       { id: "valor_operacao", label: "Valor da operação / serviço", value: "R$ 5.840,00", status: "claro", evidence: { label: "Valor da operação", top: 79.5, left: 25.8, width: 23, height: 8 } },
-      { id: "valor_total", label: "Valor total da NFS-e", value: "R$ 5.840,00", status: "claro", evidence: { label: "Valor total da NFS-e", top: 79.5, left: 1.2, width: 23, height: 8 } },
+      { id: "valor_total", label: "Valor líquido da NFS-e", value: "R$ 5.840,00", status: "claro", evidence: { label: "Valor líquido da NFS-e", top: 79.5, left: 1.2, width: 23, height: 8 } },
       { id: "retencoes", label: "Retenções destacadas", value: "Não identificadas com segurança no print", status: "nao-localizado", evidence: { label: "Informações tributárias", top: 66, left: 1.2, width: 97, height: 12 } },
       { id: "info_tributos", label: "Informações complementares de tributos", value: "Totais aproximados dos tributos conforme Lei nº 12.741/2012", status: "revisar", multiline: true, evidence: { label: "Informações complementares", top: 93.5, left: 1.2, width: 97, height: 6 } },
     ],
@@ -196,7 +287,12 @@ const statusText = {
   claro: "Leitura clara",
   revisar: "Confira no print",
   "nao-localizado": "Não localizado",
+  "nao-aplicavel": "Não exigido",
 } as const;
+
+function municipalityName(location: string) {
+  return location.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().split(/\s*[-/]\s*/)[0].replace(/[^A-Z0-9]+/g, " ").trim();
+}
 
 export default function Home() {
   const auth = useAuth();
@@ -273,17 +369,25 @@ export default function Home() {
       const { data } = await worker.recognize(preparedImage, { rotateAuto: true }, { blocks: true });
       if (requestId !== requestRef.current) return;
       setOcrText(data.text ?? "");
-      setOcrMessage("Conferindo CNPJs em recortes ampliados, ainda neste navegador…");
+      setOcrMessage("Refinando número, datas, CNPJs, local e valores em recortes ampliados…");
       const focusedCnpjs = await readFocusedCnpjs(worker, preparedImage, data.blocks);
       if (requestId !== requestRef.current) return;
-      const extracted = parseNfseOcr(data.text ?? "", data.blocks, preparedImage.width, preparedImage.height, focusedCnpjs);
+      const focusedReads = await readFocusedNfseFields(worker, preparedImage);
+      if (requestId !== requestRef.current) return;
+      const extracted = parseNfseOcr(data.text ?? "", data.blocks, preparedImage.width, preparedImage.height, focusedCnpjs, focusedReads);
       const extractedCount = Object.entries(extracted).filter(([key, field]) => key !== "rawText" && Boolean(field?.value)).length;
-      const alwaysReview = new Set(["numero", "competencia", "emissao", "vencimento", "prestador_nome", "prestador_cnpj", "simples", "tomador_nome", "tomador_cnpj", "tomador_endereco", "codigo", "descricao", "cno", "inscricao_obra", "endereco_obra", "retencoes", "info_tributos"]);
+      const alwaysReview = new Set(["numero", "competencia", "emissao", "vencimento", "prestador_nome", "prestador_cnpj", "simples", "tomador_nome", "tomador_cnpj", "tomador_endereco", "codigo", "local_prestacao", "descricao", "cno", "inscricao_obra", "endereco_obra", "valor_operacao", "valor_total", "retencoes", "info_tributos"]);
+      const serviceMunicipality = municipalityName(extracted.local_prestacao?.value ?? "");
+      const fieldsNotRequiredForMunicipality = Boolean(serviceMunicipality && serviceMunicipality !== "SAO PAULO");
+      const worksiteFieldIds = new Set(["cno", "inscricao_obra", "endereco_obra"]);
       setGroups((current) => current.map((group) => ({
         ...group,
         fields: group.fields.map((field) => {
           const match = extracted[field.id];
-          if (!match?.value) return { ...field, value: "", status: "nao-localizado" as const, evidence: undefined };
+          if (!match?.value) {
+            const notApplicable = fieldsNotRequiredForMunicipality && worksiteFieldIds.has(field.id);
+            return { ...field, value: "", status: notApplicable ? "nao-aplicavel" as const : "nao-localizado" as const, evidence: undefined };
+          }
           return { ...field, value: match.value, status: match.confidence >= 78 && !alwaysReview.has(field.id) ? "claro" as const : "revisar" as const, evidence: match.evidence ?? field.evidence };
         }),
       })));
@@ -354,7 +458,11 @@ export default function Home() {
   const fieldValue = (id: string) => groups.flatMap((group) => group.fields).find((field) => field.id === id)?.value ?? "";
   const inssRetention = hasInssRetention(fieldValue("retencoes"));
   const isConstructionService = /07[.\s]?02/.test(fieldValue("codigo")) || /constru|obra|empreitad/i.test(fieldValue("descricao"));
-  const missingWorkFields = ["cno", "inscricao_obra", "endereco_obra"].filter((id) => !fieldValue(id));
+  const serviceLocation = fieldValue("local_prestacao");
+  const serviceMunicipality = municipalityName(serviceLocation);
+  const isSaoPauloMunicipality = serviceMunicipality === "SAO PAULO";
+  const worksiteNotRequired = Boolean(serviceLocation) && !isSaoPauloMunicipality;
+  const missingWorkFields = isSaoPauloMunicipality ? ["cno", "inscricao_obra", "endereco_obra"].filter((id) => !fieldValue(id)) : [];
   const userLabel = auth.user?.nome || auth.user?.username || auth.user?.name || auth.user?.email || "Controladoria";
   const avatarInitials = userLabel.split(/\s+/).slice(0, 2).map((part) => part[0] ?? "").join("").toUpperCase();
   const returnToVilaEma = () => window.location.replace("/controle-materiais/");
@@ -455,10 +563,10 @@ export default function Home() {
                       {group.fields.map((field) => {
                         return <div className={`field-card ${field.multiline ? "field-card-wide" : ""}`} key={field.id}>
                           <div className="field-label-row"><label htmlFor={field.id}>{field.label}</label><span className={`read-status ${field.status}`}>{field.status === "claro" ? <Check size={11} /> : field.status === "nao-localizado" ? <AlertCircle size={11} /> : <CircleHelp size={11} />}{statusText[field.status]}</span></div>
-                          {field.multiline ? <textarea id={field.id} value={field.value} rows={field.id === "descricao" ? 3 : 2} onChange={(event) => updateField(field.id, event.target.value)} /> : <input id={field.id} value={field.value} onChange={(event) => updateField(field.id, event.target.value)} />}
+                          {field.multiline ? <textarea id={field.id} value={field.value} rows={field.id === "descricao" ? 3 : 2} onChange={(event) => updateField(field.id, event.target.value)} /> : <input id={field.id} value={field.value} placeholder={field.status === "nao-aplicavel" ? "Não exigido para esta localidade" : undefined} onChange={(event) => updateField(field.id, event.target.value)} />}
                           {field.id === "vencimento" && !field.value && ocrState === "done" && <small style={{ display: "block", marginTop: 5, color: "#7a5b18", lineHeight: 1.4 }}>Não localizado pelo OCR. Confira o print; se não houver vencimento indicado, digite “Não consta”.</small>}
                           <div className="field-meta">
-                            {editedFields.includes(field.id) ? <span className="edited-label"><Pencil size={11} /> Editado manualmente</span> : <span className="source-label"><ScanLine size={11} /> {field.value ? "Lido pelo OCR" : "Não localizado"}</span>}
+                            {editedFields.includes(field.id) ? <span className="edited-label"><Pencil size={11} /> Editado manualmente</span> : <span className="source-label"><ScanLine size={11} /> {field.status === "nao-aplicavel" ? "Dispensado para o município" : field.value ? "Lido pelo OCR" : "Não localizado"}</span>}
                             {field.evidence && <button className={`evidence-link ${activeEvidence?.label === field.evidence.label ? "is-active" : ""}`} onClick={() => {setActiveEvidence(field.evidence ?? null); document.querySelector(".document-panel")?.scrollIntoView({ behavior: "smooth", block: "nearest" });}}><Focus size={11} /> Ver evidência</button>}
                           </div>
                         </div>;
@@ -484,6 +592,18 @@ export default function Home() {
                 <small>{inssRetention ? "Aplicar a orientação do Departamento Tributário quando houver retenção do INSS, independentemente do percentual. Não confundir com ISS." : "O OCR não localizou retenção positiva de INSS. Confira a seção de retenções no print; se não houver retenção, a carta não será necessária. Retenção de ISS não aciona esta regra."}</small>
               </div>
             </section>
+
+            {isConstructionService && worksiteNotRequired && <div className="findings-card worksite-not-required" role="status">
+              <div className="findings-icon"><Info size={16} /></div>
+              <div><strong>Campos de obra não exigidos para este município</strong><p>Local da prestação identificado como {serviceLocation}. Nesta conferência, CNO, inscrição e endereço da obra só são apontados como pendência quando o município da prestação é São Paulo.</p></div>
+              <span className="attention-pill">Regra local</span>
+            </div>}
+
+            {isConstructionService && !serviceLocation && <div className="findings-card worksite-finding" role="status">
+              <div className="findings-icon"><Info size={16} /></div>
+              <div><strong>Confirme o município da prestação</strong><p>O local não foi identificado pelo OCR. Confira no print antes de avaliar CNO, inscrição ou endereço da obra; esta conferência só aponta esses campos como pendência para o Município de São Paulo.</p></div>
+              <span className="attention-pill">Confira no print</span>
+            </div>}
 
             {isConstructionService && missingWorkFields.length > 0 && <div className="findings-card worksite-finding">
               <div className="findings-icon"><AlertCircle size={16} /></div>

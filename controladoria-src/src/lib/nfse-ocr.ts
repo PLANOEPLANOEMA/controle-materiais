@@ -8,6 +8,8 @@ export type ExtractedField = {
 export type ExtractedNfse = Record<string, ExtractedField | undefined>;
 
 type OcrLine = { text: string; confidence: number; top: number; left: number; width: number; height: number };
+type FocusedFieldRead = Pick<ExtractedField, "value" | "confidence" | "evidence">;
+type FocusedNfseReads = Partial<Record<"numero" | "competencia" | "emissao" | "valor_operacao" | "valor_total" | "local_prestacao", FocusedFieldRead>>;
 const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
 
 function linesFromBlocks(blocks: Block[] | null, imageWidth: number, imageHeight: number): OcrLine[] {
@@ -48,14 +50,16 @@ export function hasInssRetention(value: string) {
 }
 function formatCnpj(value: string) { const d = value.replace(/\D/g, ""); return `${d.slice(0,2)}.${d.slice(2,5)}.${d.slice(5,8)}/${d.slice(8,12)}-${d.slice(12)}`; }
 
-export function parseNfseOcr(text: string, blocks: Block[] | null, imageWidth: number, imageHeight: number, focusedCnpjs: Record<string, { value: string; confidence: number }> = {}): ExtractedNfse {
+export function parseNfseOcr(text: string, blocks: Block[] | null, imageWidth: number, imageHeight: number, focusedCnpjs: Record<string, { value: string; confidence: number }> = {}, focusedReads: FocusedNfseReads = {}): ExtractedNfse {
   const lines = linesFromBlocks(blocks, imageWidth, imageHeight);
   const headerIndex = findIndex(lines, /NUMERO DA NFS E|NUMERO DA NFS|NUMERO DA NOTA/);
   const headerValueLine = headerIndex >= 0 ? lines[headerIndex + 1] : undefined;
   const headerDates = headerValueLine?.text.match(/\b\d{2}[/. -]\d{2}[/. -]\d{4}(?:\s+\d{2}:\d{2}:\d{2})?\b/g) ?? [];
-  const number = parsed(headerValueLine?.text.match(/^\s*(\d{1,12})\b/)?.[1], headerValueLine, "Número da NFS-e");
-  const competence = parsed(headerDates[0], headerValueLine, "Competência");
-  const issue = parsed(headerDates.find((date) => date.includes(":")) ?? headerDates[1], headerValueLine, "Data de emissão");
+  const rawHeaderMatch = text.split(/\r?\n/).map((line) => line.match(/^\s*(\d{1,12})\s+(\d{2}[/. -]\d{2}[/. -]\d{4})\s+(\d{2}[/. -]\d{2}[/. -]\d{4})\s+(\d{2}:\d{2}:\d{2})\b/)).find(Boolean);
+  const rawHeaderField = (value: string | undefined, focused: FocusedFieldRead | undefined) => value ? { value, confidence: focused?.confidence ?? headerValueLine?.confidence ?? 70, evidence: focused?.evidence } : undefined;
+  const number = rawHeaderMatch ? rawHeaderField(rawHeaderMatch[1], focusedReads.numero) : focusedReads.numero ?? parsed(headerValueLine?.text.match(/^\s*(\d{1,12})\b/)?.[1], headerValueLine, "Número da NFS-e");
+  const competence = rawHeaderMatch ? rawHeaderField(rawHeaderMatch[2], focusedReads.competencia) : focusedReads.competencia ?? parsed(headerDates[0], headerValueLine, "Competência");
+  const issue = rawHeaderMatch ? rawHeaderField(`${rawHeaderMatch[3]} ${rawHeaderMatch[4]}`, focusedReads.emissao) : focusedReads.emissao ?? parsed(headerDates.find((date) => date.includes(":")) ?? headerDates[1], headerValueLine, "Data de emissão");
   const dueIndex = findIndex(lines, /VENCIMENTO/);
   const dueWindow = dueIndex >= 0 ? lines.slice(dueIndex, dueIndex + 3) : [];
   const dueLine = dueWindow.find((line) => /\b\d{2}[/. -]\d{2}[/. -]\d{2,4}\b/.test(line.text));
@@ -65,7 +69,7 @@ export function parseNfseOcr(text: string, blocks: Block[] | null, imageWidth: n
 
   const providerAnchor = findIndex(lines, /PRESTADOR FORNECEDOR/);
   const tomadorAnchor = findIndex(lines, /TOMADOR ADQUIRENTE/);
-  const cnpjPattern = /\d{2}[.\s]?\d{3}[.\s]?\d{3}[\/\s]?\d{4}[-\s]?\d{1,2}/;
+  const cnpjPattern = /\d{2}[.,\s]?\d{3}[.,\s]?\d{3}[\/\s]?\d{4}[-\s]?\d{1,2}/;
   const cnpjLineIn = (start: number, end: number) => lines.slice(Math.max(0, start), end < 0 ? lines.length : end).find((line) => cnpjPattern.test(line.text));
   const providerCnpjLine = providerAnchor >= 0 && tomadorAnchor > providerAnchor ? cnpjLineIn(providerAnchor, tomadorAnchor) : undefined;
   const tomadorCnpjLine = tomadorAnchor >= 0 ? cnpjLineIn(tomadorAnchor + 1, findIndex(lines, /SERVICO PRESTADO/, tomadorAnchor + 1)) : undefined;
@@ -124,6 +128,9 @@ export function parseNfseOcr(text: string, blocks: Block[] | null, imageWidth: n
   const addressIndex = findIndex(lines, /ENDERECO/, tomadorAnchor >= 0 ? tomadorAnchor : 0);
   const addressLine = (addressIndex >= 0 ? lines.slice(addressIndex + 1, Math.min(serviceStart, addressIndex + 5)) : lines.slice(tomadorAnchor >= 0 ? tomadorAnchor + 1 : 0, serviceStart)).find((line) => /[A-ZÀ-Ú].*,\s*\d+/.test(line.text) && line.text.length > 8 && line.text.length < 120);
   const address = parsed(addressLine?.text.replace(/\s*\|.*$/, ""), addressLine, "Endereço do tomador");
+  const serviceLocationLine = lines.find((line) => /\b(?:BARUERI|SAO PAULO)\s*[-/]\s*SP\b/i.test(line.text))
+    ?? lines.slice(serviceAnchor >= 0 ? serviceAnchor : 0, serviceAnchor >= 0 ? serviceAnchor + 12 : 12).find((line) => /\b[A-ZÀ-Ú][A-ZÀ-Ú .'-]{2,}\s*[-/]\s*[A-Z]{2}\b/.test(line.text));
+  const serviceLocation = parsed(serviceLocationLine?.text.match(/\b([A-ZÀ-Ú][A-ZÀ-Ú .'-]{2,}\s*[-/]\s*[A-Z]{2})\b/i)?.[1], serviceLocationLine, "Local da prestação") ?? focusedReads.local_prestacao;
 
   const cnoIndex = findIndex(lines, /(?:NUMERO DO )?CNO/);
   const cnoLine = cnoIndex >= 0 ? lines.slice(cnoIndex, cnoIndex + 3).find((line) => /\d{8,14}/.test(line.text) && !/CNO/.test(normalize(line.text))) : undefined;
@@ -141,14 +148,21 @@ export function parseNfseOcr(text: string, blocks: Block[] | null, imageWidth: n
   const totalLine = amountLines.find((line) => /VALOR TOTAL DA NFS/.test(normalize(line.text))) ?? (totalLabelIndex >= 0 ? amountLines.find((line) => line.top > lines[totalLabelIndex].top && line.top < lines[totalLabelIndex].top + 5) : undefined);
   const operationLabelIndex = findIndex(lines, /VALOR DA OPER|VALOR DO SERVICO|VALOR.*SERVICO/);
   const operationLine = amountLines.find((line) => /VALOR DO SERVICO|VALOR DA OPER|VALOR.*SERVICO/.test(normalize(line.text))) ?? (operationLabelIndex >= 0 ? amountLines.find((line) => line.top > lines[operationLabelIndex].top && line.top < lines[operationLabelIndex].top + 5) : undefined);
-  const operation = parsed(currency(operationLine), operationLine, "Valor da operação");
-  const total = parsed(currency(totalLine), totalLine, "Valor total da NFS-e");
+  const servicePrice = text.match(/PRE[CÇ]O\s+VENDA\s*:?\s*(?:R\$\s*)?(\d{1,3}(?:\.\d{3})*,\d{2})/i)?.[1];
+  const operation = servicePrice && focusedReads.valor_operacao
+    ? { ...focusedReads.valor_operacao, value: `R$ ${servicePrice}` }
+    : focusedReads.valor_operacao ?? parsed(currency(operationLine), operationLine, "Valor da operação");
+  const total = focusedReads.valor_total ?? parsed(currency(totalLine), totalLine, "Valor líquido da NFS-e");
 
   const retentionLines = lines.filter((line) => /INSS|ISSQN|IRRF|PIS|COFINS|CSLL|RETENCAO PREVIDENCIARIA|CONTRIBUICAO PREVIDENCIARIA/.test(normalize(line.text)) && /R\$|%|RETID[OA]|RETENCAO/.test(normalize(line.text)));
-  const retention = parsed(retentionLines.map((line) => line.text).join(" | "), retentionLines[0], "Retenções tributárias");
+  const retentionTotal = text.match(/TOTAL DAS RETEN[ÇC][ÕO]ES[\s\S]{0,120}?\bR[$S]\s*([\d.]+,\d{2})/i)?.[1];
+  const retentionTotalLine = lines.find((line) => /TOTAL DAS RETEN/.test(normalize(line.text)));
+  const retention = retentionTotal
+    ? parsed(`R$ ${retentionTotal}`, retentionTotalLine, "Total de retenções") ?? { value: `R$ ${retentionTotal}`, confidence: 70 }
+    : parsed(retentionLines.map((line) => line.text).join(" | "), retentionLines[0], "Retenções tributárias");
   const complementIndex = findIndex(lines, /COMPLEMEN/);
   const complementLine = complementIndex >= 0 ? lines.slice(complementIndex + 1, complementIndex + 4).find((line) => line.text.length > 20) : lines.find((line) => /LEI Nº?\s*12[., ]?741|TOTAIS APROXIMADOS DOS TRIBUTOS/i.test(line.text));
   const complement = parsed(complementLine?.text, complementLine, "Informações complementares");
 
-  return { numero: number, competencia: competence, emissao: issue, vencimento: due, prestador_nome: cleanName(providerNameAnchor, "Prestador"), prestador_cnpj: cnpjFrom(providerCnpjLine, "CNPJ do prestador", "prestador_cnpj"), simples, tomador_nome: cleanName(tomadorNameAnchor, "Tomador"), tomador_cnpj: cnpjFrom(tomadorCnpjLine, "CNPJ do tomador", "tomador_cnpj"), tomador_endereco: address, codigo: code, descricao: description, cno, inscricao_obra: workRegistration, endereco_obra: workAddress, valor_operacao: operation, valor_total: total, retencoes: retention, info_tributos: complement, rawText: { value: text.trim(), confidence: 100 } };
+  return { numero: number, competencia: competence, emissao: issue, vencimento: due, prestador_nome: cleanName(providerNameAnchor, "Prestador"), prestador_cnpj: cnpjFrom(providerCnpjLine, "CNPJ do prestador", "prestador_cnpj"), simples, tomador_nome: cleanName(tomadorNameAnchor, "Tomador"), tomador_cnpj: cnpjFrom(tomadorCnpjLine, "CNPJ do tomador", "tomador_cnpj"), tomador_endereco: address, codigo: code, local_prestacao: serviceLocation, descricao: description, cno, inscricao_obra: workRegistration, endereco_obra: workAddress, valor_operacao: operation, valor_total: total, retencoes: retention, info_tributos: complement, rawText: { value: text.trim(), confidence: 100 } };
 }
