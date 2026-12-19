@@ -1,19 +1,26 @@
 {
-  "name": "Controle de Materiais de Empréstimo",
-  "short_name": "Materiais",
+  "name": "Plano&Plano • Controle de Materiais",
+  "short_name": "Almoxarifado",
   "description": "Controle de materiais, empréstimos, retiradas e estoque.",
   "lang": "pt-BR",
-  "start_url": "./?app=ios",
+  "start_url": "./?app=almoxarife",
   "scope": "./",
   "display": "standalone",
   "background_color": "#F0F4FA",
   "theme_color": "#1F3864",
   "icons": [
     {
-      "src": "logo.png",
+      "src": "./individual-v4/icone-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
+    },
+    {
+      "src": "./individual-v4/icone-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
     }
-  ]
+  ],
+  "id": "./?app=ios"
 }
