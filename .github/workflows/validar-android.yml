@@ -15,7 +15,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh run download 50530907622 -R "$GITHUB_REPOSITORY" -n PlanoEPlano-Android-1.0.28
+          for i in $(seq 1 36); do
+            if gh run view 50531244711 -R "$GITHUB_REPOSITORY" --json conclusion -q .conclusion | grep -q '^success$'; then break; fi
+            sleep 6
+          done
+          gh run download 50531244711 -R "$GITHUB_REPOSITORY" -n PlanoEPlano-Android-1.0.28
           sha256sum -c PlanoEPlano-1.0.28.apk.sha256
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose PlanoEPlano-1.0.28.apk
       - name: Iniciar emulador Android 14 e instalar
@@ -24,9 +28,17 @@ jobs:
           export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           if [ ! -w /dev/kvm ]; then sudo setfacl -m u:"$(id -un)":rw /dev/kvm; fi
           sdkmanager 'system-images;android-34;google_apis;x86_64' >/dev/null
-          echo no | avdmanager create avd -n obra -k 'system-images;android-34;google_apis;x86_64' -d pixel_5 --force
+          export ANDROID_USER_HOME="$RUNNER_TEMP/android-user"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n obra -p "$ANDROID_AVD_HOME/obra.avd" -k 'system-images;android-34;google_apis;x86_64' -d pixel_5 --force
           adb start-server
-          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          if [ ! -e "$ANDROID_AVD_HOME/obra.ini" ]; then
+            test -s "$ANDROID_AVD_HOME/obra.avd/config.ini"
+            printf 'avd.ini.encoding=UTF-8\npath=%s/obra.avd\ntarget=android-34\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/obra.ini"
+          fi
+          test -s "$ANDROID_AVD_HOME/obra.ini"
           "$ANDROID_HOME/emulator/emulator" -list-avds
           "$ANDROID_HOME/emulator/emulator" -avd obra -accel on -cores 2 -memory 2048 -no-metrics -no-window -no-boot-anim -no-audio -no-snapshot -gpu swiftshader -camera-back none -camera-front none > "$RUNNER_TEMP/emulator.log" 2>&1 &
           pid=$!
@@ -91,13 +103,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh run download 50530907622 -R "$GITHUB_REPOSITORY" -n PlanoEPlano-Android-1.0.28
+          for i in $(seq 1 36); do
+            if gh run view 50531244711 -R "$GITHUB_REPOSITORY" --json conclusion -q .conclusion | grep -q '^success$'; then break; fi
+            sleep 6
+          done
+          gh run download 50531244711 -R "$GITHUB_REPOSITORY" -n PlanoEPlano-Android-1.0.28
           sha256sum -c PlanoEPlano-1.0.28.apk.sha256
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose PlanoEPlano-1.0.28.apk
       - name: Testar os recursos do instalador com serviços locais simulados
         run: |
           set -euo pipefail
           unzip -q PlanoEPlano-1.0.28.apk 'assets/public/*'
+          test -s assets/public/controladoria/ocr/lang/por.traineddata
+          grep -qF 'ocr/lang`,gzip:!1' assets/public/controladoria/assets/index-BAt7rpWC.js
+          echo 'Modelo OCR em português localizado'
           python3 -m venv venv
           venv/bin/pip install --disable-pip-version-check --quiet playwright==1.56.0
           venv/bin/python - <<'PY'
