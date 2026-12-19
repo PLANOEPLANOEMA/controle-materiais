@@ -1,0 +1,48 @@
+/* Site e app usam os mesmos fluxos e a mesma paleta. */
+.primeiro{border:0;background:transparent;color:#165997;font-size:14px;cursor:pointer;padding:.7rem}
+#campo-nav{display:none} .obra-identidade{font-size:13px;display:block;font-weight:700}
+#campo-conexao{font-size:12px;display:inline-flex;gap:6px;align-items:center}
+#campo-conexao:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#71e4b7}
+#campo-conexao.off:before{background:#ffbf55}
+.campo-trocar{border:1px solid #ffffff60;background:none;color:inherit;cursor:pointer;border-radius:9px;padding:6px 10px;margin-left:8px}
+#login-screen{overflow:auto;align-items:safe center}
+@media (max-width:800px){
+ html{scroll-padding-top:115px;-webkit-text-size-adjust:100%}
+ body{padding-bottom:calc(82px + env(safe-area-inset-bottom));background:#f1f5fa}
+ body.autorizado #campo-nav{display:flex;position:fixed;bottom:0;inset-inline:0;padding:6px 5px calc(7px + env(safe-area-inset-bottom));border-top:1px solid #dce6f3;background:white;box-shadow:0 -6px 25px #14365a0d;z-index:900;justify-content:space-around}
+ body:has(.modal.active) #campo-nav,body:has(.mobile-menu.active) #campo-nav,#mobileHomeBtn{display:none!important}
+ #campo-nav button{color:#506780;flex:1;min-width:0;display:grid;place-items:center;border-radius:13px;gap:5px;padding:7px 1px;border:none;font:600 11px 'Segoe UI',sans-serif;background:transparent;min-height:54px}
+ #campo-nav button[aria-current=page]{color:#155798;background:#e5f0ff}
+ #campo-nav button:active{background:#d4e6fb}
+ #campo-nav svg{width:21px;height:21px}
+ body.autorizado header{padding:calc(12px + env(safe-area-inset-top)) 14px 13px!important;min-height:auto;flex-direction:column;align-items:stretch;gap:9px;background:#163b72}
+ body.autorizado header .header-content{padding:0;gap:10px;justify-content:flex-start;text-align:left;flex-flow:row nowrap;width:auto}
+ .header-text h1{font-size:17px!important;text-align:left}
+ .header-text p{display:none}
+ .header-content .logo-container img{width:40px!important;height:40px!important;object-fit:contain}
+ .user-area#userArea{display:flex;gap:7px;align-items:center;justify-content:space-between;flex-wrap:wrap;text-align:left!important;font-size:12px;color:white}
+ .obra-identidade{max-width:100%;overflow-wrap:anywhere}
+ .campo-trocar{min-height:40px}
+ body.autorizado main{padding:14px 12px!important;max-width:100%;overflow-wrap:anywhere}
+ body.autorizado .card{padding:15px!important;border-radius:15px;min-width:0}
+ .table-wrap{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}
+ .btn-group,.filter-bar{display:flex!important;flex-wrap:wrap!important;gap:8px!important;min-width:0}
+ .btn-group>.btn,.filter-bar>*{flex:1 1 135px;min-width:0;max-width:100%;white-space:normal}
+ .btn,.mobile-nav-button,button[type=submit],.user-area button{min-height:45px;touch-action:manipulation}
+ input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:16px!important;min-width:0;max-width:100%;min-height:46px}
+ .modal.active{padding:7px!important;z-index:2500}
+ .modal .modal-content{max-height:calc(97dvh - env(safe-area-inset-top));max-width:100%;overflow:auto}
+ .modal .modal-content button,.modal-close{min-height:44px}
+ .menu-toggle{display:none!important}
+ .mobile-menu.active{z-index:2200;max-height:100dvh;overflow:auto;overscroll-behavior:contain;padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+ .login-container{margin-block:auto;max-width:415px!important;min-width:0;border-radius:24px!important;padding:25px 22px!important}
+ .login-form,.form-group{min-width:0}
+ .login-signature{margin-block:13px}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+.inicio-conta{margin:auto;border:0;border-radius:22px;max-width:min(420px,92%);padding:24px;color:#1f3864;max-height:92dvh}
+.inicio-conta::backdrop{background:#0b274ea1}.inicio-conta form,.inicio-conta label{display:grid;gap:11px}.inicio-conta label{gap:5px}.inicio-conta input,.inicio-conta button,.pendencias-campo button{padding:12px;border-radius:10px;border:1px solid #c6d3e2;font:inherit;min-width:0}
+.inicio-conta button,.pendencias-campo button{cursor:pointer;background:#e5f1ff;color:#174579;border:none;min-height:44px;font-weight:600}
+.inicio-conta button[type=submit],.pendencias-campo button{background:#1f4c89;color:#fff}
+.pendencias-campo>div>div{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;background:#fff5df;color:#673d0a;border:1px solid #f4deb8;padding:12px 15px;border-radius:12px;margin-bottom:14px;overflow-wrap:anywhere}
+body:has(#area-geral) #login-screen{display:none!important}

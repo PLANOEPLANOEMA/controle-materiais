@@ -1,0 +1,1 @@
+const alvo=location.hash==='#primeiro-acesso'?'../#primeiro-acesso':document.querySelector('a').getAttribute('href');location.replace(alvo);
