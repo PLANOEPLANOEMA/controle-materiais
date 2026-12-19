@@ -91,6 +91,14 @@ def montar():
   shutil.copyfile(origem/'controladoria'/nome,alvo)
  for f in [fiscal/'index.html',*list((fiscal/'assets').glob('*.js'))]:
   gravar(f,ler(f).replace('/controle-materiais/','/').replace('Voltar para o login da Vila Ema','Voltar ao início').replace('pdf.worker.min-iDqQPrd3.mjs','pdf.worker.min-iDqQPrd3.js'))
+ # O aapt descompacta recursos .gz durante o empacotamento. Nome e leitor devem corresponder.
+ import gzip
+ modelo=fiscal/'ocr/lang/por.traineddata.gz'
+ aberto=modelo.with_suffix('')
+ aberto.write_bytes(gzip.decompress(modelo.read_bytes()))
+ modelo.unlink()
+ script=fiscal/'assets/index-BAt7rpWC.js'
+ gravar(script,mudar(ler(script),'ocr/lang`,gzip:!0','ocr/lang`,gzip:!1'))
  (fiscal/'assets/pdf.worker.min-iDqQPrd3.mjs').rename(fiscal/'assets/pdf.worker.min-iDqQPrd3.js')
  assert 'await acessoFiscal.entrar("controladoria"' in ler(fiscal/'assets/index-BAt7rpWC.js')
  assert not re.search(r'localStorage|sessionStorage',ler(fiscal/'assets/index-BAt7rpWC.js'))
