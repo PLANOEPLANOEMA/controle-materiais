@@ -5,6 +5,16 @@ import {getFirestore, collection, doc, getDocsFromServer, getDocFromServer, runT
 const db=getFirestore(app), auth=getAuth(app);
 const ler=(...c)=>getDocFromServer(doc(db,...c));
 const naTela=x=>({...x.data(),id:x.id});
+// O Firestore mantém a chave histórica da obra. Nunca atribuir acesso por código.
+const idSolicitado=valor=>{
+ const codigo=typeof valor==='string'?valor.trim().toLowerCase():'';
+ return codigo==='e014'?'vila-emma':codigo;
+};
+const codigoObra=(id,codigo)=>id==='vila-emma'?'E014':codigo;
+const obraNaTela=x=>{
+ const o=naTela(x);
+ return {...o,codigo:codigoObra(o.id,o.codigo)};
+};
 const idObra=id=>/^[a-z][a-z0-9-]{1,43}$/.test(id)&&!['constructor','prototype'].includes(id);
 function evento(u,tipo,obra='',alvo='') {
   return {uid:u.uid,evento:tipo,obra,alvo,quando:serverTimestamp(),
@@ -35,7 +45,7 @@ export async function pedidos(){
 function pedirDados(){
  return new Promise(resolve=>{
    const d=document.createElement('dialog');d.className='inicio-conta';
-   d.innerHTML='<form><h2>Solicitar acesso</h2><p>O administrador geral receberá seu nome, seu e-mail verificado e o código da obra. Somente ele poderá liberar a entrada e definir seu cargo.</p><label>Nome completo<input required maxlength="80" name="nome" autocomplete="name"></label><label>Código da obra<input name="codigo" required maxlength="44" placeholder="Informe o código fornecido pela obra" autocapitalize="none"></label><output role="alert"></output><button type="submit">Enviar solicitação</button><button type="button">Cancelar</button></form>';
+   d.innerHTML='<form><h2>Solicitar acesso</h2><p>O administrador geral receberá seu nome, seu e-mail verificado e o código da obra. Somente ele poderá liberar a entrada e definir seu cargo.</p><label>Nome completo<input required maxlength="80" name="nome" autocomplete="name"></label><label>Código da obra<input name="codigo" required maxlength="44" placeholder="Exemplo de código • E014" autocapitalize="none"></label><output role="alert"></output><button type="submit">Enviar solicitação</button><button type="button">Cancelar</button></form>';
    let valor=null;
    d.onclose=()=>{d.remove();resolve(valor)};
    const f=d.querySelector('form');
@@ -50,6 +60,7 @@ function pedirDados(){
  });
 }
 export async function enviarPrimeiroPedido(user,nome,obra){
+ obra=idSolicitado(obra);
  if(!user?.uid || user.uid!==auth.currentUser?.uid || !user.email || !nome.trim() || nome.length>80 || !idObra(obra))throw Error();
  const ref=doc(db,'solicitacoes',user.uid);
  await runTransaction(db,async tx=>{
@@ -63,18 +74,19 @@ export async function solicitarCadastro(user,formulario=pedirDados){
  const anterior=await getDocFromServer(ref);
  if(anterior.exists())return anterior.data().status;
  const info=await formulario();if(!info)return 'cancelada';
- if(!idObra(info.obra)||!info.nome.trim()||info.nome.length>80)throw Error();
+ const obra=idSolicitado(info.obra);
+ if(!idObra(obra)||!info.nome.trim()||info.nome.length>80)throw Error();
  return runTransaction(db,async tx=>{
    const [pedido,acesso]=await Promise.all([tx.get(ref),tx.get(doc(db,'acessos',user.uid))]);
    if(user.uid!==auth.currentUser?.uid||acesso.exists())throw Error();
    if(pedido.exists())return pedido.data().status;
-   tx.set(ref,{uid:user.uid,email:user.email,nome:info.nome.trim(),obra:info.obra,status:'pendente',quando:serverTimestamp()});
+   tx.set(ref,{uid:user.uid,email:user.email,nome:info.nome.trim(),obra,status:'pendente',quando:serverTimestamp()});
    return 'pendente';
  });
 }
 const pedidoNaTela=x=>{
  const d=naTela(x);
- return {...d,obra:d.obraAutorizada||d.obra,quando:d.quando?.toMillis?.()||Number(d.quando)||0,decididoEm:d.decididoEm?.toMillis?.()||0};
+ return {...d,obra:d.obraAutorizada||idSolicitado(d.obra),quando:d.quando?.toMillis?.()||Number(d.quando)||0,decididoEm:d.decididoEm?.toMillis?.()||0};
 };
 async function decidir(u,item){
  if(!item.id||item.id===u.uid||typeof item.aprovar!=='boolean')throw Error();
@@ -137,10 +149,10 @@ export function primeiro(){
 async function carregar(u,ids,viva){
  if(!viva())throw Error();
  if(!u.geral) {
-   const obras=(await Promise.all(ids.map(async id=>{const x=await ler('obras',id);return x.exists()?naTela(x):null}))).filter(o=>o?.ativo);
+   const obras=(await Promise.all(ids.map(async id=>{const x=await ler('obras',id);return x.exists()?obraNaTela(x):null}))).filter(o=>o?.ativo);
    return {obras,usuarios:[],eventos:[]};
  }
- const lista=async c=>(await getDocsFromServer(collection(db,c))).docs.map(naTela);
+ const lista=async c=>(await getDocsFromServer(collection(db,c))).docs.map(c==='obras'?obraNaTela:naTela);
  const [obras,perfis,reservas,pedidos,log]=await Promise.all([lista('obras'),lista('acessos'),lista('reservas'),getDocsFromServer(collection(db,'solicitacoes')),
   getDocsFromServer(query(collection(db,'auditoria'),orderBy('quando','desc'),limit(100)))]);
  for(const o of obras) {
@@ -164,7 +176,7 @@ async function salvar(u,tipo,item,senha){
  if(!obra&&tipo!=='usuario')throw Error();
  const criar=!item.id;
  const id=criar?(obra?item.codigo.toLowerCase():item.email.toLowerCase()):item.id;
- if(obra&&!idObra(id))throw Error('Código inválido.');
+ if(obra&&(!idObra(id)||(criar&&idSolicitado(id)!==id)))throw Error('Código inválido.');
  const reserva=!obra&&(criar||item.pendente);
  const ref=doc(db,obra?'obras':reserva?'reservas':'acessos',id);
  await runTransaction(db,async tx=>{
@@ -214,7 +226,7 @@ async function supervisao(u,ids,viva){
          const o=(await ler('obras',id)).data();
          if(!o?.ativo)continue;
          const rec=(await ler('obras',id,'painel','resumo')).data();
-         const obra={id,nome:o.nome,codigo:o.codigo,ativo:true};
+         const obra={id,nome:o.nome,codigo:codigoObra(id,o.codigo),ativo:true};
          if(rec?.versao!==1||!rec.resumo||!rec.quando?.toMillis?.()){
            obras.push({...obra,pendenteResumo:true});continue;
          }
@@ -244,7 +256,7 @@ async function supervisao(u,ids,viva){
 }
 export async function escolher(u,ids,viva){
  if(u.geral&&window.areaLogin==='obra'){
-   const obras=(await getDocsFromServer(collection(db,'obras'))).docs.map(naTela).filter(o=>o.ativo);
+   const obras=(await getDocsFromServer(collection(db,'obras'))).docs.map(obraNaTela).filter(o=>o.ativo);
    if(!viva()||!obras.length)throw Error();
    if(obras.length===1)return obras[0].id;
    return new Promise((resolve,reject)=>window.PainelObras.abrir({

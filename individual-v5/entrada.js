@@ -4,7 +4,7 @@ const aviso=(txt,erro=false)=>{el('aviso').textContent=txt;el('aviso').dataset.t
 const gestao=window.areaLogin==='painel';
 const solicitante=document.createElement('label'),destino=document.createElement('label');
 solicitante.innerHTML='Nome completo<input name="pessoa" autocomplete="name" maxlength="80" placeholder="Seu nome completo">';
-destino.innerHTML='Código da obra<input name="obra" autocapitalize="none" maxlength="44" autocomplete="off" placeholder="Exemplo de código • VILA-EMMA">';
+destino.innerHTML='Código da obra<input name="obra" autocapitalize="none" maxlength="44" autocomplete="off" placeholder="Exemplo de código • E014">';
 form.prepend(solicitante,destino);
 const nome=solicitante.querySelector('input'),obra=destino.querySelector('input');
 let modo='entrar',ocupado=true,auth,mod,authAPI;
@@ -38,7 +38,7 @@ form.addEventListener('submit',async e=>{
   if(!mail||!form.reportValidity())return;
   const pessoa=nome.value.trim(),codigo=obra.value.trim().toLowerCase();
   if(modo==='criar'&&(!pessoa||pessoa.length>80||!(/^[a-z][a-z0-9-]{1,43}$/).test(codigo)||['constructor','prototype'].includes(codigo))){
-    aviso('Informe nome e código da obra. Para a Vila Emma use VILA-EMMA.',true);return;
+    aviso('Informe nome e código da obra. Para a Vila Emma use E014.',true);return;
   }
   if(modo==='criar'&&(senha.value.length<12||senha.value!==confirme.value)){
     aviso('Use pelo menos 12 caracteres e repita a mesma senha nos dois campos.',true);return;

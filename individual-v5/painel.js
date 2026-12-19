@@ -36,13 +36,14 @@ function abrir(api){
  const supervisao=u.role==='supervisor'&&!u.geral;
  const ehSupervisor=p=>Object.values(p?.obras||{}).includes('supervisor');
  const pegar=id=>dados.obras.find(o=>o.id===id);
+ const rotuloObra=o=>esc(o.codigo?o.nome+' · '+o.codigo:o.nome);
  const usuario=id=>dados.usuarios.find(p=>p.id===id);
  const nome=id=>usuario(id)?.nome||(u.uid===id?u.nome:'Conta da equipe');
  const tituloObra=id=>pegar(id)?.nome||'Geral';
  const chip=p=>`<span class="tag ${!p.ativo?'inativo':p.pendente?'pendente':''}">${!p.ativo?'Inativo':p.pendente?'Pendente':'Ativo'}</span>`;
  const iniciais=s=>esc(String(s).trim().split(/\s+/).slice(0,2).map(n=>n[0]).join('').toUpperCase());
  const grade=(cards)=>`<div class="kpis">${cards.map(([name,v,icon])=>`<article><span class="ico">${i(icon)}</span><div><small>${name}</small><strong>${fmt(v)}</strong></div></article>`).join('')}</div>`;
- const filtro=()=>`<div class="filtro"><label>${i('busca')}<input id="pesquisa" type="search" placeholder="Pesquisar" aria-label="Pesquisar" value="${esc(termo)}"></label>${aba==='obras'?'':`<select id="filtro" aria-label="Filtrar por obra"><option value="">Todas as obras</option>${dados.obras.map(o=>`<option value="${esc(o.id)}" ${o.id===obraFiltro?'selected':''}>${esc(o.nome)}</option>`).join('')}</select>`}</div>`;
+ const filtro=()=>`<div class="filtro"><label>${i('busca')}<input id="pesquisa" type="search" placeholder="Pesquisar" aria-label="Pesquisar" value="${esc(termo)}"></label>${aba==='obras'?'':`<select id="filtro" aria-label="Filtrar por obra"><option value="">Todas as obras</option>${dados.obras.map(o=>`<option value="${esc(o.id)}" ${o.id===obraFiltro?'selected':''}>${rotuloObra(o)}</option>`).join('')}</select>`}</div>`;
  function cards(obras){
    return obras.length?`<div class="obras">${obras.map(o=>{
      const [m,v,e,d]=metricas(o);
@@ -99,9 +100,9 @@ function abrir(api){
    const convite=!simular&&aprovar&&dados.usuarios.find(p=>p.pendente&&ehSupervisor(p)&&p.email.toLowerCase()===s.email.toLowerCase());
    const ids=convite?Object.keys(convite.obras):[];
    const titulo=simular?'Simular um pedido':aprovar?'Permitir entrada?':'Recusar entrada?';
-   const campos=simular?`<label>Nome fictício<input name="nome" maxlength="80" required value="João de Souza"></label><label>E-mail de exemplo<input name="email" type="email" required value="joao${(dados.solicitacoes||[]).length+1}@exemplo.invalid"></label><label>Obra<select name="obra" required>${dados.obras.filter(o=>o.ativo).map(o=>`<option value="${esc(o.id)}">${esc(o.nome)}</option>`).join('')}</select></label>`:
-   `<div><b>${esc(s.nome)}</b><small>${esc(s.email)}</small><p>Pedido para ${esc(obra?.nome||s.obra)}.</p></div>
-   ${convite?`<div class="vinculos"><b>Supervisor · somente consulta</b>${ids.map(id=>`<div>${esc(pegar(id)?.nome||id)}${pegar(id)?.ativo?'':' · pausada'}</div>`).join('')}<p>Sem permissão para alterar estoque, liberar usuários ou acessar a auditoria.</p></div>`:aprovar?`<label>Obra autorizada<select name="obra" required><option value="">Selecione</option>${dados.obras.filter(o=>o.ativo).map(o=>`<option ${s.obra===o.id?'selected':''} value="${esc(o.id)}">${esc(o.nome)}</option>`).join('')}</select></label>
+   const campos=simular?`<label>Nome fictício<input name="nome" maxlength="80" required value="João de Souza"></label><label>E-mail de exemplo<input name="email" type="email" required value="joao${(dados.solicitacoes||[]).length+1}@exemplo.invalid"></label><label>Obra<select name="obra" required>${dados.obras.filter(o=>o.ativo).map(o=>`<option value="${esc(o.id)}">${rotuloObra(o)}</option>`).join('')}</select></label>`:
+   `<div><b>${esc(s.nome)}</b><small>${esc(s.email)}</small><p>Pedido para ${obra?rotuloObra(obra):esc(s.obra)}.</p></div>
+   ${convite?`<div class="vinculos"><b>Supervisor · somente consulta</b>${ids.map(id=>`<div>${pegar(id)?rotuloObra(pegar(id)):esc(id)}${pegar(id)?.ativo?'':' · pausada'}</div>`).join('')}<p>Sem permissão para alterar estoque, liberar usuários ou acessar a auditoria.</p></div>`:aprovar?`<label>Obra autorizada<select name="obra" required><option value="">Selecione</option>${dados.obras.filter(o=>o.ativo).map(o=>`<option ${s.obra===o.id?'selected':''} value="${esc(o.id)}">${rotuloObra(o)}</option>`).join('')}</select></label>
    <label>Cargo<select name="cargo" required><option value="">Escolha o cargo</option><option value="admin">Administração</option><option value="engenharia">Engenharia</option><option value="almoxarife">Almoxarife</option></select></label><p>A conta só terá acesso à obra que você selecionar.</p>`:'<p>A conta continuará sem acesso. A recusa ficará no histórico.</p>'}`;
    dialog.innerHTML=`<form><div class="tit"><h2>${titulo}</h2>${bot('cancelar','Fechar','x','','simples')}</div>${campos}${api.demo?'<small>Simulação com dados fictícios</small>':'<label>Confirme sua senha de administrador<input type="password" name="senha" required autocomplete="current-password"></label>'}<output role="alert"></output><div class="acoes">${bot('cancelar','Cancelar')}<button class="${simular||aprovar?'forte':'recusar'}" type="submit">${simular?'Enviar pedido':aprovar?'Confirmar acesso':'Confirmar recusa'}</button></div></form>`;
    dialog.showModal();const form=$('form');
@@ -162,7 +163,7 @@ function abrir(api){
    if(os.length!==prontas.length)avisos.push('Resumo indisponível para '+os.filter(o=>o.pendenteResumo).map(o=>o.nome).join(', ')+'. Os totais incluem apenas as demais obras.');
    const datas=prontas.map(o=>o.horaResumo).filter(Boolean);
    if(datas.length)avisos.push('Resumo mais antigo do recorte em '+dia(Math.min(...datas))+'. Atualize para conferir alterações.');
-   return `<div class="cab recorte"><h2>Operação ${selecionada?'da obra':'por obra'}</h2>${selecionada?'':`<select id="recorteObras" aria-label="Selecionar obra do painel"><option value="">Todas as obras ativas (${obras.length})</option>${obras.map(o=>`<option value="${esc(o.id)}" ${recorte===o.id?'selected':''}>${esc(o.nome)}</option>`).join('')}</select>`}</div>
+   return `<div class="cab recorte"><h2>Operação ${selecionada?'da obra':'por obra'}</h2>${selecionada?'':`<select id="recorteObras" aria-label="Selecionar obra do painel"><option value="">Todas as obras ativas (${obras.length})</option>${obras.map(o=>`<option value="${esc(o.id)}" ${recorte===o.id?'selected':''}>${rotuloObra(o)}</option>`).join('')}</select>`}</div>
      ${avisos.map(a=>`<div class="nota">${esc(a)}</div>`).join('')}<div class="consultas">${cartoes}</div>${modulo?detalharModulo(os):''}`;
  }
  function colunas(k,v){
@@ -286,9 +287,9 @@ function abrir(api){
   const map=item.obras||{},sup=tipo==='supervisor'||ehSupervisor(item);
   const pessoa=sup?`${campo('nome','Nome completo')}${campo('email','E-mail individual',180,true,'email',criar?'':'readonly')}<h4>Obras sob supervisão</h4>
     <p>Somente consulta dos seis módulos, sem valores financeiros, alterações ou liberação de usuários.</p>
-    <div class="vinculos">${dados.obras.map(o=>`<label class="marcar"><input type="checkbox" name="obra-${esc(o.id)}" ${map[o.id]?'checked':''} ${!o.ativo&&!map[o.id]?'disabled':''}> ${esc(o.nome)}${o.ativo?'':' · pausada'}</label>`).join('')}</div>
+    <div class="vinculos">${dados.obras.map(o=>`<label class="marcar"><input type="checkbox" name="obra-${esc(o.id)}" ${map[o.id]?'checked':''} ${!o.ativo&&!map[o.id]?'disabled':''}> ${rotuloObra(o)}${o.ativo?'':' · pausada'}</label>`).join('')}</div>
     ${criar?'<p>Informe o código de uma das obras ao supervisor. Ele cria a própria senha e confirma o e-mail. Você ainda precisa aprovar o pedido em Solicitações.</p>':''}`:`${campo('nome','Nome completo')}${campo('email','E-mail individual',180,true,'email',criar?'':'readonly')}<h4>Permissões por obra</h4>
-    ${dados.obras.map(o=>`<label>${esc(o.nome)}${o.ativo?'':' · pausada'}<select name="obra-${esc(o.id)}" ${!o.ativo?'disabled':''}>
+    ${dados.obras.map(o=>`<label>${rotuloObra(o)}${o.ativo?'':' · pausada'}<select name="obra-${esc(o.id)}" ${!o.ativo?'disabled':''}>
     <option value="">Sem acesso</option>${Object.keys(cargos).filter(c=>c!=='supervisor'&&(c!=='go'||map[o.id]==='go')).map(c=>`<option value="${c}" ${(map[o.id]||(pre===o.id?'almoxarife':''))===c?'selected':''}>${cargos[c]}</option>`).join('')}</select></label>`).join('')||vazio('Cadastre a obra primeiro.')}
     ${criar?'<p>O pré-cadastro não libera a entrada. O Primeiro acesso da pessoa envia a solicitação para você aprovar.</p>':''}`;
   d.innerHTML=`<form><div class="tit"><h2>${o?(criar?'Nova obra':'Editar obra'):sup?(criar?'Novo supervisor':'Editar supervisor'):(criar?'Novo usuário':'Editar usuário')}</h2>${bot('cancelar','Fechar','x','','simples')}</div>
