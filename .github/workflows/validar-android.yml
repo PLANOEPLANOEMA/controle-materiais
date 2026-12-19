@@ -1,0 +1,176 @@
+name: Testar APK Android
+on:
+  push:
+    branches: [validar-android-28]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verificar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Conferir o APK exato da versão piloto
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download 50530907622 -R "$GITHUB_REPOSITORY" -n PlanoEPlano-Android-1.0.28
+          sha256sum -c PlanoEPlano-1.0.28.apk.sha256
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose PlanoEPlano-1.0.28.apk
+      - name: Iniciar emulador Android 14 e instalar
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          if [ ! -w /dev/kvm ]; then sudo setfacl -m u:"$(id -un)":rw /dev/kvm; fi
+          sdkmanager 'system-images;android-34;google_apis;x86_64' >/dev/null
+          echo no | avdmanager create avd -n obra -k 'system-images;android-34;google_apis;x86_64' -d pixel_5 --force
+          adb start-server
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          "$ANDROID_HOME/emulator/emulator" -list-avds
+          "$ANDROID_HOME/emulator/emulator" -avd obra -accel on -cores 2 -memory 2048 -no-metrics -no-window -no-boot-anim -no-audio -no-snapshot -gpu swiftshader -camera-back none -camera-front none > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          pid=$!
+          trap 'tail -45 "$RUNNER_TEMP/emulator.log"' ERR
+          for i in $(seq 1 60); do
+            if ! kill -0 "$pid" 2>/dev/null; then tail -45 "$RUNNER_TEMP/emulator.log"; exit 1; fi
+            if adb devices | grep -q 'emulator-'; then break; fi
+            sleep 2
+          done
+          timeout 90 adb wait-for-device
+          timeout 200 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
+          adb shell input keyevent 82
+          adb shell wm size 1080x2400
+          adb shell wm density 340
+          adb install PlanoEPlano-1.0.28.apk
+          adb shell am start -W -n com.plano.controlemateriais.gestao/.MainActivity
+      - name: Conferir login, cadastro e recuperação de senha sem enviar informações
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import subprocess, time, re, xml.etree.ElementTree as ET
+          def adb(*args):return subprocess.check_output(['adb',*args],timeout=25)
+          def aguardar(textos,botao=None):
+              fim=time.monotonic()+65
+              while time.monotonic()<fim:
+                  try:
+                      adb('shell','uiautomator','dump','/sdcard/controle.xml')
+                      arv=ET.fromstring(adb('exec-out','cat','/sdcard/controle.xml'))
+                  except (ET.ParseError,subprocess.SubprocessError):
+                      time.sleep(2)
+                      continue
+                  itens=[(e,e.get('text','')+' '+e.get('content-desc','')+' '+e.get('hint','')) for e in arv.iter('node')]
+                  visivel=' '.join(s for _,s in itens)
+                  if not all(t in visivel for t in textos):time.sleep(2);continue
+                  assert 'E014' not in visivel and 'Instalar aplicativo' not in visivel
+                  if botao:
+                      possiveis=[e for e,t in itens if botao in t and e.get('enabled')=='true']
+                      if not possiveis:time.sleep(2);continue
+                      b=next((e for e in possiveis if e.get('clickable')=='true'),possiveis[-1])
+                      x,y,x2,y2=map(int,re.findall(r'\d+',b.get('bounds')))
+                      adb('shell','input','tap',str((x+x2)//2),str((y+y2)//2))
+                  print('Tela confirmada:',textos[0])
+                  return
+              raise Exception('Elemento esperado não confirmado: '+textos[0])
+          aguardar(['Controle de Materiais','Painel Geral','Controladoria'],'Painel Geral')
+          aguardar(['Entrar no Painel Geral'],'Voltar ao início')
+          aguardar(['Controle de Materiais','Primeiro acesso'],'Controladoria')
+          aguardar(['Entrar na Controladoria'],'Voltar ao início')
+          aguardar(['Painel Geral','Controle de Materiais'],'Primeiro acesso')
+          aguardar(['Código da obra','Nome completo','Cadastrar e solicitar acesso'],'Voltar para o login')
+          aguardar(['Esqueci minha senha','Entrar na obra'],'Esqueci minha senha')
+          aguardar(['Recuperar senha','Enviar link'])
+          PY
+          adb emu kill
+
+  telas:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - name: Conferir o APK exato da versão piloto
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download 50530907622 -R "$GITHUB_REPOSITORY" -n PlanoEPlano-Android-1.0.28
+          sha256sum -c PlanoEPlano-1.0.28.apk.sha256
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose PlanoEPlano-1.0.28.apk
+      - name: Testar os recursos do instalador com serviços locais simulados
+        run: |
+          set -euo pipefail
+          unzip -q PlanoEPlano-1.0.28.apk 'assets/public/*'
+          python3 -m venv venv
+          venv/bin/pip install --disable-pip-version-check --quiet playwright==1.56.0
+          venv/bin/python - <<'PY'
+          from playwright.sync_api import sync_playwright
+          from pathlib import Path
+          import re,mimetypes,sys
+          from urllib.parse import urlparse
+          root=Path('assets/public')
+          js={'firebase-auth.js': "\nexport const inMemoryPersistence={};\nlet conta;\nexport const getAuth=()=>conta;\nexport const createUserWithEmailAndPassword=async()=>{throw Error()},sendEmailVerification=async()=>{},sendPasswordResetEmail=async()=>{};\nexport function initializeAuth(_,opt){ if(opt.persistence!==inMemoryPersistence) throw Error(); return conta={currentUser:null} }\nexport async function signInWithEmailAndPassword(a,email,senha) {\n  if(senha!=='teste-local')throw Error('Negado');\n  const uid=email.split('@')[0];\n  const user={email,uid,emailVerified:uid!=='pendente'};\n  a.currentUser=user; window.sim.uid=uid;return {user};\n}\nexport function onAuthStateChanged(a,fn){fn(a.currentUser);return ()=>{}}\nexport const EmailAuthProvider={credential:(_,s)=>s};\nexport async function reauthenticateWithCredential(u,s){if(s!=='teste-local')throw Error()}\nexport async function signOut(a) {a.currentUser=null; window.sim.uid=null;}\n", 'firebase-firestore.js': "\nexport const serverTimestamp=()=>123456;\nexport const query=x=>x,limit=x=>x,orderBy=x=>x,collection=(_,...path)=>path.join('/');\nexport const getDocsFromServer=async()=>({docs:[]}),addDoc=async(p,v)=>{if(p!=='auditoria'||v.uid!==window.sim.uid)throw Error();(window.sim.eventos??=[]).push(v)};\nexport const getFirestore=()=>({}),doc=(_,...partes)=>partes.join('/');\nfunction snapshot(p){\n const uid=p.split('/')[1];\n const perfis=['admin','almoxarife','go','engenharia','controle','inativo','pendente'];\n if(p.startsWith('obras/')&&p.split('/').length===2)return {exists:()=>true,data:()=>({ativo:true,nome:'Obra teste'}),metadata:{fromCache:false}};\n const perfil={obras:{'vila-emma':uid},ativo:uid!=='inativo',perfil:uid==='controle'?'controladoria':uid,nome:'Conta de teste',controladoria:uid==='controle'};\n const acesso=p.startsWith('acessos/');\n return {exists:()=>acesso&&perfis.includes(uid),data:()=>acesso?perfil:{},metadata:{fromCache:false}};\n}\nexport const getDocFromServer=async p=>{ if(p==='acessos/semrede')throw Error();return snapshot(p) };\nexport const getDoc=async p=>{window.sim.leituras.push(p);return snapshot(p)};\nexport const onSnapshot=(p,fn,err)=>{\n if(p.startsWith('acessos/'))window.sim.revogar=()=>fn({exists:()=>false});\n else if(p.split('/').length>2) window.sim.leituras.push(p);\n return ()=>{};\n};\nexport async function setDoc(p,data){window.sim.escritas.push(p)}\nexport const deleteDoc=setDoc;\nexport const runTransaction=async(_,fn)=>fn({get:getDoc,set:setDoc,delete:deleteDoc});\n"}
+          js['firebase-app.js']='export const initializeApp = () => ({})'
+          def handle(r):
+           u=urlparse(r.request.url)
+           if u.netloc=='android.invalid':
+            f=root/(u.path.strip('/') or 'index.html')
+            if f.is_file() and f.resolve().is_relative_to(root.resolve()):
+             return r.fulfill(path=str(f),content_type=mimetypes.guess_type(f)[0] or 'application/octet-stream')
+           elif u.netloc=='www.gstatic.com' and u.path.split('/')[-1] in js:
+            return r.fulfill(status=200,body=js[u.path.split('/')[-1]],content_type='text/javascript',headers={'Access-Control-Allow-Origin':'*'})
+           elif u.netloc in ('cdn.jsdelivr.net','cdnjs.cloudflare.com'):
+            return r.fulfill(status=200,body='/* test */',content_type='text/javascript',headers={'Access-Control-Allow-Origin':'*'})
+           return r.abort()
+          with sync_playwright() as pl:
+           browser=pl.chromium.launch(headless=True,executable_path='/usr/bin/google-chrome',args=['--disable-background-networking','--disable-dev-shm-usage'])
+           for w,h in [(390,844),(320,640),(768,1024),(844,390)]:
+            c=browser.new_context(viewport={'width':w,'height':h},is_mobile=True,has_touch=True,service_workers="block")
+            c.route('**/*',handle)
+            p=c.new_page()
+            errors=[]
+            p.on("pageerror",lambda e:errors.append(str(e)[:119]))
+            p.set_default_timeout(3800)
+            p.goto('https://android.invalid/')
+            p.screenshot(path='tela'+str(w)+'.png')
+            def checar(t):
+             p.get_by_text(t,exact=True).first.wait_for(state='visible')
+             assert p.evaluate("document.documentElement.scrollWidth<=innerWidth+1"),(t,w)
+            def tap(t):p.get_by_text(t,exact=True).first.click()
+            try:
+             checar('Painel Geral')
+             assert p.locator('a').count()==4
+             tap('Controle de Materiais')
+             checar('Entrar na obra')
+             tap('Esqueci minha senha')
+             checar('Recuperar senha')
+             tap('← Voltar ao início')
+             tap('Painel Geral')
+             checar('Entrar no Painel Geral')
+             assert not p.get_by_text('Primeiro acesso',exact=True).is_visible()
+             if w==390:p.screenshot(path='apppainel.png')
+             tap('← Voltar ao início')
+             tap('Primeiro acesso')
+             checar('Cadastrar e solicitar acesso')
+             assert p.get_by_placeholder('Digite o código da sua obra').is_visible()
+             assert 'E014' not in p.locator('body').inner_text()
+             if w==390:p.screenshot(path='appcadastro.png')
+             tap('← Voltar ao início')
+             tap('Controladoria')
+             checar('Entrar na Controladoria')
+             tap('Voltar ao início')
+             checar('Painel Geral')
+             assert not errors,errors
+             print('OK',w,h,'Início, obra, recuperação, painel, cadastro e fiscal',flush=True)
+            except Exception:
+             print('Falha em',w,p.url,errors, 'sem entradas reais',flush=True)
+             raise
+            c.close()
+           browser.close()
+          PY
+      - name: Conferir visual das telas sem login
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Telas-Android-28
+          path: |
+            tela*.png
+            app*.png
+          retention-days: 2
