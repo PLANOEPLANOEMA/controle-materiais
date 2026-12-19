@@ -1,0 +1,124 @@
+name: Testar download do Plano e Plano
+on:
+  push:
+    branches: [conferir-instalador-29]
+permissions:
+  contents: read
+jobs:
+  interface:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            index.html
+            logo.png
+            manifest.json
+            individual-v5
+            downloads/PlanoEPlano-1.0.29.apk
+          sparse-checkout-cone-mode: false
+      - name: Testar o clique, o download local e a separação do iPhone em Chromium
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q --disable-pip-version-check playwright==1.56.0
+          "$RUNNER_TEMP/venv/bin/python" - <<'PY'
+          from playwright.sync_api import sync_playwright
+          from pathlib import Path
+          from urllib.parse import urlparse
+          import hashlib, mimetypes
+          
+          arquivo='PlanoEPlano-1.0.29.apk'
+          esperado='b5c65541135d9799ff3fb518c14fe7e8f0feb508ce1961ca2195065f1731402c'
+          assert hashlib.sha256(Path('downloads',arquivo).read_bytes()).hexdigest()==esperado
+          from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
+          import re,threading
+          class Servidor(SimpleHTTPRequestHandler):
+              def do_GET(self):
+                  rota=urlparse(self.path).path
+                  if not rota.startswith('/controle-materiais/'):return self.send_error(404)
+                  caminho=rota.removeprefix('/controle-materiais/') or 'index.html'
+                  if not (caminho in ['index.html','logo.png','manifest.json','downloads/'+arquivo] or caminho.startswith('individual-v5/')):return self.send_error(404)
+                  self.path='/'+caminho
+                  return super().do_GET()
+          serv=ThreadingHTTPServer(('127.0.0.1',0),Servidor)
+          threading.Thread(target=serv.serve_forever,daemon=True).start()
+          base='http://127.0.0.1:'+str(serv.server_port)+'/controle-materiais/'
+          with sync_playwright() as pw:
+              navegador=pw.chromium.launch(executable_path='/usr/bin/google-chrome',headless=True)
+              for tipo,largura in [('Android',360),('Android',320),('computador',1280),('iPhone',390)]:
+                  opts={} if tipo=='computador' else dict(pw.devices['iPhone 13' if tipo=='iPhone' else 'Pixel 5'])
+                  opts.pop('default_browser_type',None)
+                  opts['viewport']={'width':largura,'height':780 if largura!=320 else 640}
+                  ctx=navegador.new_context(**opts,accept_downloads=True,service_workers='block')
+                  ctx.route(re.compile('^https://'),lambda r:r.abort())
+                  tab=ctx.new_page()
+                  tab.set_default_timeout(6500)
+                  tab.goto(base,wait_until='domcontentloaded')
+                  assert not tab.locator('#ajuda-app').is_visible()
+                  atalho=tab.get_by_text('Instalar aplicativo',exact=True)
+                  if tipo=='Android':
+                      assert tab.locator('#baixar-apk').is_visible()
+                      assert not tab.locator('#instalar').is_visible()
+                      assert not tab.evaluate("window.dispatchEvent(new Event('beforeinstallprompt',{cancelable:true}))")
+                  else:
+                      atalho.click()
+                      assert tab.locator('#app-iphone').is_visible()
+                      assert tab.locator('#instalar').get_attribute('aria-expanded')=='true'
+                      assert 'Safari' in tab.locator('#ajuda-app').inner_text()
+                  if tipo!='iPhone':
+                      with tab.expect_download() as ev:
+                          tab.locator('#baixar-apk').click()
+                      d=ev.value
+                      assert d.suggested_filename==arquivo and hashlib.sha256(d.path().read_bytes()).hexdigest()==esperado
+                      assert tab.url==base
+                      assert tab.locator('#ajuda-app').is_visible()
+                  else:
+                      assert not tab.locator('#baixar-apk').is_visible()
+                      atalho.click()
+                      assert not tab.locator('#ajuda-app').is_visible()
+                  if tipo=='Android':assert not tab.locator('#app-iphone').is_visible()
+                  assert tab.get_by_role('link',name='Controladoria').is_visible()
+                  assert tab.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+                  assert tab.locator('#login-screen').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
+                  assert 'E014' not in tab.locator('body').inner_text()
+                  print('OK',tipo,largura)
+                  ctx.close()
+              navegador.close()
+          serv.shutdown()
+          PY
+  conferir-publicacao:
+    needs: interface
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    permissions: {}
+    steps:
+      - name: Conferir o APK público quando o site estiver atualizado
+        run: |
+          python3 - <<'PY'
+          import time,hashlib,urllib.request,urllib.error
+          base='https://planoeplanoema.github.io/controle-materiais/'
+          path='downloads/PlanoEPlano-1.0.29.apk'
+          for i in range(32):
+              try:
+                  with urllib.request.urlopen(base+'?instalador=29-'+str(i),timeout=15) as r: pagina=r.read().decode()
+                  if 'href="./'+path+'"' in pagina:
+                      with urllib.request.urlopen(base+path,timeout=40) as r:
+                          assert r.status==200 and r.geturl()==base+path
+                          b=r.read(20000000)
+                      assert hashlib.sha256(b).hexdigest()=='b5c65541135d9799ff3fb518c14fe7e8f0feb508ce1961ca2195065f1731402c'
+                      print('OK: APK público idêntico ao assinado, em bytes:',len(b))
+                      assert 'relatorio.js?v=29' in pagina and 'gestao.js?v=29' in pagina
+                      arquivos={'campo.js': 'f0cbcc48e651f2087074a3f8ba7383405231d417de355f1e2f326a5f63839744', 'campo.css': 'd1f6f99524adef6ed920c501b50789eb3385812be26f03d12435eb161c6f1687', 'gestao.js': 'ce76ae4e771cc23266eeb017ece2a0b72b3f8cd711eeae16caa5e44808069db6', 'operacao.js': '1043b75bcc6c0242371ebab0edc5c547a1a29e4f16e55b244a5916a96ca09e45', 'relatorio.js': '0a8675b5d8dfdd0be368a12cedb72b0ef98ee5b7b15334e0198615f07acf0fc8', 'painel.js': 'be2cc88ba1d44b2e6435966a4e3af6a00c2ed4ac5465c0fb19f0522841bdc333', 'painel.css': '17b9239a80289be51510061bce1f19eeeda0ac68b79716089757a83418522878'}
+                      for nome,esperado in arquivos.items():
+                          with urllib.request.urlopen(base+'individual-v5/'+nome+'?v=29',timeout=15) as r:
+                              assert hashlib.sha256(r.read()).hexdigest()==esperado,nome
+                      print('OK: sete arquivos do relatório e da navegação confirmados na publicação')
+                      break
+              except urllib.error.URLError:
+                  pass
+              time.sleep(13)
+          else:raise RuntimeError('Publicação ainda não confirmada')
+          PY
