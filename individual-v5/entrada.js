@@ -63,7 +63,7 @@ form.addEventListener('submit',async e=>{
       try{
         if(!user.emailVerified)await authAPI.sendEmailVerification(user);
         trocar('entrar');
-        aviso(solicitado?'Pedido enviado ao administrador geral. Confirme o link no e-mail e aguarde a aprovação para entrar na obra.':criar?'Conta criada, mas o pedido não foi confirmado. Verifique o e-mail e entre novamente para completar a solicitação.':user.emailVerified?'E-mail confirmado. Entre com sua conta.':'Confira o link no e-mail e no spam. A liberação do perfil é separada.',criar&&!solicitado);
+        aviso(solicitado?'Pedido enviado ao administrador geral. Clique no link que enviamos por e-mail para concluir seu cadastro. Aguarde a aprovação para entrar na obra.':criar?'Conta criada, mas o pedido não foi confirmado. Verifique o e-mail e entre novamente para completar a solicitação.':user.emailVerified?'E-mail confirmado. Entre com sua conta.':'Clique no link que enviamos por e-mail para concluir seu cadastro. Confira também a pasta de spam. O acesso à obra depende de aprovação.',criar&&!solicitado);
       }catch{trocar('verificar');aviso(solicitado?'Pedido enviado. O link de confirmação falhou. Reenvie a verificação.':'A conta existe. Não foi possível enviar o link. Tente reenviar em alguns minutos.',true)}
       finally{await authAPI.signOut(auth)}
       return;
@@ -83,6 +83,7 @@ async function iniciar(){
  mod=window.acessoSeguro;
  authAPI=await import('https://www.gstatic.com/firebasejs/10.12.4/firebase-auth.js');
  auth=authAPI.getAuth(mod.app);
+ auth.languageCode='pt-BR';
  if(!window.gestaoObras)throw Error();
  if(!window.PainelObras||!window.__fb)throw Error();
  const cadastro=window.location?.hash==='#primeiro-acesso';

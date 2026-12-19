@@ -3,6 +3,7 @@ import { app, atual, confirmarAdmin, sair } from './acesso.js';
 import {getAuth, createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, signOut} from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-auth.js';
 import {getFirestore, collection, doc, getDocsFromServer, getDocFromServer, runTransaction, addDoc, serverTimestamp, onSnapshot, query, limit, orderBy} from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js';
 const db=getFirestore(app), auth=getAuth(app);
+auth.languageCode='pt-BR';
 const ler=(...c)=>getDocFromServer(doc(db,...c));
 const naTela=x=>({...x.data(),id:x.id});
 // O Firestore mantém a chave histórica da obra. Nunca atribuir acesso por código.

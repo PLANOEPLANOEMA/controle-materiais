@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="pt-BR"><head><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' https://www.gstatic.com/firebasejs/10.12.4/ https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js 'sha256-LPOSEkRCZ88Uqi9hkH1HpWYCp/GceoN3pl1kDxdNdkU=' 'sha256-ylPtslxETMn9WtbY4aqllpbvZAlkv2YxjrxlS6W4KTo=' 'sha256-7B+uoJ138VkOHp4O3nKr7nKfxEHb86/AKA6J0J3jCSw='; script-src-attr 'none'; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebaseinstallations.googleapis.com; worker-src 'self' blob:; frame-src 'self' blob:"><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" /><meta name="theme-color" content="#1F3864" /><meta name="apple-mobile-web-app-capable" content="yes" /><meta name="apple-mobile-web-app-status-bar-style" content="default" /><meta name="apple-mobile-web-app-title" content="Controle de Materiais" /><link rel="manifest" href="./manifest.json?v=4" /><link rel="apple-touch-icon" href="./individual-v5/icone-192.png" /><title>Controle de Materiais de Empréstimo - Plano & Plano</title>
+<!DOCTYPE html><html lang="pt-BR"><head><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' https://www.gstatic.com/firebasejs/10.12.4/ https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js 'sha256-Q+eUrtcO0fFGK3XneWPdrG+BJgKG8cni3Nk4z6TR5tE=' 'sha256-ylPtslxETMn9WtbY4aqllpbvZAlkv2YxjrxlS6W4KTo=' 'sha256-7B+uoJ138VkOHp4O3nKr7nKfxEHb86/AKA6J0J3jCSw='; script-src-attr 'none'; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebaseinstallations.googleapis.com; worker-src 'self' blob:; frame-src 'self' blob:"><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" /><meta name="theme-color" content="#1F3864" /><meta name="apple-mobile-web-app-capable" content="yes" /><meta name="apple-mobile-web-app-status-bar-style" content="default" /><meta name="apple-mobile-web-app-title" content="Controle de Materiais" /><link rel="manifest" href="./manifest.json?v=4" /><link rel="apple-touch-icon" href="./individual-v5/icone-192.png" /><title>Controle de Materiais de Empréstimo - Plano & Plano</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 <style>
@@ -1183,7 +1183,7 @@
   } from "./individual-v5/firebase-controle-usuarios.js?v=obras-3";
 
   import * as acessoSeguro from './individual-v5/acesso.js';
-  import * as gestaoObras from './individual-v5/gestao.js?v=e014';
+  import * as gestaoObras from './individual-v5/gestao.js?v=e014-pt';
   window.gestaoObras = gestaoObras;
   window.acessoSeguro = acessoSeguro;
   window.__fb = {
@@ -1221,7 +1221,7 @@
     excluirImagemAnexoDaNuvem
   };
   window.dispatchEvent(new Event('firebase-ready'));
-  import('./individual-v5/entrada.js?v=e014').catch(()=>{document.getElementById('aviso').textContent='Falha ao iniciar o acesso. Atualize a página.'});
+  import('./individual-v5/entrada.js?v=e014-pt').catch(()=>{document.getElementById('aviso').textContent='Falha ao iniciar o acesso. Atualize a página.'});
 </script>
 
 <script>
