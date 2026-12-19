@@ -1,0 +1,70 @@
+name: Almoxarifado Android
+on:
+  push:
+    branches: [android-piloto-27]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - name: Ler a versão aprovada
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Preparar o aplicativo com o site desta revisão
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/almoxarifado"
+          python3 android-ci/preparar.py "$app" montar
+          cd "$app"
+          node --version
+          npm ci --ignore-scripts --no-audit --no-fund
+          node node_modules/@capacitor/cli/bin/capacitor add android
+          python3 "$GITHUB_WORKSPACE/android-ci/preparar.py" "$app" android
+      - name: Compilar a versão Android
+        shell: bash
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          cd "$RUNNER_TEMP/almoxarifado/android"
+          bash ./gradlew --no-daemon assembleRelease
+      - name: Assinar o piloto e validar o instalador
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP"
+          tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d -name '[0-9]*' | grep -E '/[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)"
+          arq="Almoxarifado-1.0.27.apk"
+          mkdir entrega
+          "$tools/zipalign" -f -P 16 4 almoxarifado/android/app/build/outputs/apk/release/app-release-unsigned.apk alinhado.apk
+          chave="$RUNNER_TEMP/assinatura.p12"
+          trap 'rm -f "$chave"; unset PILOTO' EXIT
+          export PILOTO="$(openssl rand -hex 32)"
+          keytool -genkeypair -keystore "$chave" -storetype PKCS12 -alias piloto -storepass:env PILOTO -keypass:env PILOTO -keyalg RSA -keysize 3072 -dname "CN=Plano e Plano Piloto Android" -validity 3650
+          "$tools/apksigner" sign --ks "$chave" --ks-pass env:PILOTO --ks-key-alias piloto --out "entrega/$arq" alinhado.apk
+          cd entrega
+          "$tools/apksigner" verify --verbose "$arq"
+          "$tools/zipalign" -c -P 16 4 "$arq"
+          "$tools/aapt" dump badging "$arq" > "$RUNNER_TEMP/manifesto.txt"
+          grep -F "package: name='com.plano.controlemateriais.piloto' versionCode='27' versionName='1.0.27'" "$RUNNER_TEMP/manifesto.txt"
+          if grep -q "application-debuggable" "$RUNNER_TEMP/manifesto.txt"; then exit 1; fi
+          unzip -p "$arq" assets/public/index.html | cmp - "$RUNNER_TEMP/almoxarifado/www/index.html"
+          unzip -p "$arq" assets/public/individual-v5/gestao.js | cmp - "$RUNNER_TEMP/almoxarifado/www/individual-v5/gestao.js"
+          sha256sum "$arq" > "$arq.sha256"
+          cat "$arq.sha256"
+      - name: Entregar somente o instalador e o verificador
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Almoxarifado-Android-1.0.27
+          path: |
+            ${{ runner.temp }}/entrega/Almoxarifado-1.0.27.apk
+            ${{ runner.temp }}/entrega/Almoxarifado-1.0.27.apk.sha256
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
