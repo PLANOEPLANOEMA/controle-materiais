@@ -46,7 +46,7 @@ export async function pedidos(){
 function pedirDados(){
  return new Promise(resolve=>{
    const d=document.createElement('dialog');d.className='inicio-conta';
-   d.innerHTML='<form><h2>Solicitar acesso</h2><p>O administrador geral receberá seu nome, seu e-mail verificado e o código da obra. Somente ele poderá liberar a entrada e definir seu cargo.</p><label>Nome completo<input required maxlength="80" name="nome" autocomplete="name"></label><label>Código da obra<input name="codigo" required maxlength="44" placeholder="Exemplo de código • E014" autocapitalize="none"></label><output role="alert"></output><button type="submit">Enviar solicitação</button><button type="button">Cancelar</button></form>';
+   d.innerHTML='<form><h2>Solicitar acesso</h2><p>O administrador geral receberá seu nome, seu e-mail verificado e o código da obra. Somente ele poderá liberar a entrada e definir seu cargo.</p><label>Nome completo<input required maxlength="80" name="nome" autocomplete="name"></label><label>Código da obra<input name="codigo" required maxlength="44" placeholder="Exemplo de código da empresa" autocapitalize="none"></label><output role="alert"></output><button type="submit">Enviar solicitação</button><button type="button">Cancelar</button></form>';
    let valor=null;
    d.onclose=()=>{d.remove();resolve(valor)};
    const f=d.querySelector('form');
