@@ -7,18 +7,28 @@
   if(document.getElementById('acesso-titulo'))document.getElementById('acesso-titulo').textContent='Almoxarifado';
  }
  const instalar=document.getElementById('instalar'), ajuda=document.getElementById('ajuda-app');
- let evento;
- if(instalado)instalar.hidden=true;
- window.addEventListener('beforeinstallprompt',e=>{ e.preventDefault();evento=e; });
- instalar.addEventListener('click',async()=>{
-  if(evento){
-    const p=evento;evento=null;
-    try{await p.prompt();if((await p.userChoice).outcome==='accepted')return}catch{}
-  }
-  ajuda.hidden=!ajuda.hidden;
-  instalar.setAttribute('aria-expanded',String(!ajuda.hidden));
- });
- window.addEventListener('appinstalled',()=>{instalar.hidden=ajuda.hidden=true;evento=null});
+ const android=navigator.userAgentData?.platform==='Android'||/Android/i.test(navigator.userAgent);
+ const ios=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+ const baixar=document.getElementById('baixar-apk');
+ const expandir=aberto=>{
+  ajuda.hidden=!aberto;
+  instalar.setAttribute('aria-expanded',String(aberto));
+  if(aberto)ajuda.scrollIntoView({block:'nearest'});
+ };
+ // No Android, o toque segue o link do APK assinado, inclusive dentro do atalho web antigo.
+ window.addEventListener('beforeinstallprompt',e=>e.preventDefault());
+ if(android){
+  document.getElementById('app-iphone').hidden=true;
+  baixar.querySelector('span').textContent='Instalar aplicativo';
+  baixar.setAttribute('title','Baixar o APK para Android');
+  instalar.before(baixar);
+  instalar.hidden=true;
+  baixar.addEventListener('click',()=>expandir(true));
+ }else{
+  if(ios)document.getElementById('app-android').hidden=true;
+  if(ios&&instalado)instalar.hidden=true;
+  instalar.addEventListener('click',()=>expandir(ajuda.hidden));
+ }
  const painel=document.getElementById('ir-painel');
  const gestao=location.hash==='#painel-geral';
  window.areaLogin=gestao?'painel':'obra';

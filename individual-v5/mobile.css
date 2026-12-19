@@ -38,3 +38,12 @@
 }
 @media(max-width:340px){#login-screen .atalhos{grid-template-columns:1fr}}
 
+
+#login-screen #ajuda-app{font-size:.85rem;line-height:1.45;overflow-wrap:anywhere}
+#login-screen #ajuda-app p{margin:.32rem 0 0;color:inherit;text-align:left;font-size:inherit}
+#login-screen #app-android:not([hidden])+#app-iphone{border-top:1px solid #c1d9ed;padding-top:.7rem;margin-top:.75rem}
+#login-screen #baixar-apk{background:linear-gradient(108deg,#173e78,#1268a7);color:#fff;text-decoration:none;gap:.4rem;border:0;border-radius:9px;padding:.65rem .55rem}
+#login-screen #baixar-apk:hover{background:#163b72}
+#login-screen #baixar-apk svg{flex:none}
+#login-screen #ajuda-app #baixar-apk{margin-bottom:.6rem}
+@media(max-width:365px){#login-screen .linha-secundaria{display:grid;grid-template-columns:1fr}}
