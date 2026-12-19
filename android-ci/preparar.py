@@ -5,7 +5,7 @@ origem=Path(__file__).resolve().parents[1]
 destino=Path(sys.argv[1]).resolve()
 web=destino/'www'
 pasta='individual-v5'
-app_id='com.plano.controlemateriais.piloto'
+app_id='com.plano.controlemateriais.gestao'
 def ler(p): return p.read_text(encoding='utf-8')
 def gravar(p,s): p.write_text(s,encoding='utf-8')
 def mudar(s,a,b):
@@ -35,23 +35,65 @@ def montar():
  if opcoes.get('projectId')!='planoeplano' or not all(opcoes.get(k) for k in ['apiKey','authDomain','appId']):
   raise RuntimeError('Verifique o projeto Firebase público do site.')
  gravar(web/pasta/'firebase-publico.js','export default '+json.dumps(opcoes)+';\n')
- gravar(destino/'capacitor.config.json',json.dumps(dict(appId=app_id,appName='Almoxarifado',webDir='www',server={'androidScheme':'https','hostname':'localhost','cleartext':False},android={'allowMixedContent':False,'webContentsDebuggingEnabled':False,'adjustMarginsForEdgeToEdge':'force'}),indent=2))
- gravar(web/pasta/'mobile.js',"""// Versão Android. Os controles de navegação e instalação do site não se aplicam aqui.
+ gravar(destino/'capacitor.config.json',json.dumps(dict(appId=app_id,appName='Plano e Plano',webDir='www',server={'androidScheme':'https','hostname':'localhost','cleartext':False},android={'allowMixedContent':False,'webContentsDebuggingEnabled':False,'adjustMarginsForEdgeToEdge':'force'}),indent=2))
+ gravar(web/pasta/'mobile.js',"""// Navegação do aplicativo Android.
 (()=>{
  const el=id=>document.getElementById(id);
  document.body.classList.add('capacitor');
- el('acesso-titulo').textContent='Almoxarifado';
- window.areaLogin='obra';
- for (const id of ['ir-painel','instalar','ajuda-app'])el(id).hidden=true;
+ window.areaLogin=location.hash==='#painel-geral'?'painel':'obra';
+ if(window.areaLogin==='painel'){
+   el('acesso-titulo').textContent='Painel Geral';
+   el('criar').hidden=true;
+ }
+ for(const id of ['ir-painel','instalar','ajuda-app'])el(id).hidden=true;
  document.querySelector('#login-screen .linha-secundaria').hidden=true;
  el('criar').parentElement.style.gridTemplateColumns='1fr';
+ const inicio=document.createElement('a');
+ inicio.textContent='← Voltar ao início';
+ inicio.href='./index.html';
+ inicio.className='ir-inicio';
+ el('acesso-titulo').parentElement.prepend(inicio);
+ // Não reapresentar dados de sessão se o Android restaurar a página.
+ window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 })();
 """)
+ gravar(web/pasta/'mobile.css',ler(web/pasta/'mobile.css')+"""
+#login-screen a.ir-inicio{color:#14568e;justify-content:flex-start;margin:-7px 0 4px;font-weight:600;text-decoration:none}
+#login-screen .login-signature{display:none}
+#login-screen #acesso-titulo{margin-bottom:1rem}
+#login-screen input{min-height:46px}
+#login-screen #enviar{min-height:50px}
+""")
+ for nome in ['entrada.js','gestao.js']:
+  p=web/pasta/nome
+  gravar(p,mudar(ler(p),'Exemplo de código da empresa','Digite o código da sua obra'))
  s=ler(web/'index.html')
  scripts=re.findall(r'<script(?: type="module")?>([\s\S]*?)</script>',s)
  assert len(scripts)==3
  for js in scripts:
   assert "'sha256-"+base64.b64encode(hashlib.sha256(js.encode()).digest()).decode()+"'" in s
+ (web/'index.html').rename(web/'obra.html')
+ for nome in ['inicio.html','inicio.css']:
+  shutil.copyfile(origem/'android-ci'/nome,web/('index.html' if nome=='inicio.html' else nome))
+ # Módulo fiscal aprovado com autenticação separada e recursos locais de PDF e OCR.
+ shutil.copyfile(origem/'acesso.js',web/'acesso.js')
+ shutil.copyfile(origem/pasta/'fiscal.js',web/pasta/'fiscal.js')
+ assert "perfil.controladoria === true && perfil.geral === true" in ler(web/pasta/'fiscal.js')
+ fiscal=web/'controladoria'
+ fiscal.mkdir()
+ for nome in ['index.html','assets/index-BAt7rpWC.js','assets/index-DsiNLgzQ.css','assets/pdf-B75MOh95.js',
+              'assets/pdf.worker.min-DNwwgF5p.js','assets/pdf.worker.min-iDqQPrd3.mjs','assets/planoeplano-logo.png',
+              'assets/nfse-exemplo.png','ocr/worker.min.js','ocr/lang/por.traineddata.gz',
+              'ocr/core/tesseract-core-lstm.wasm.js','ocr/core/tesseract-core-simd-lstm.wasm.js',
+              'ocr/core/tesseract-core-simd.wasm.js','ocr/core/tesseract-core.wasm.js']:
+  alvo=fiscal/nome
+  alvo.parent.mkdir(parents=True,exist_ok=True)
+  shutil.copyfile(origem/'controladoria'/nome,alvo)
+ for f in [fiscal/'index.html',*list((fiscal/'assets').glob('*.js'))]:
+  gravar(f,ler(f).replace('/controle-materiais/','/').replace('Voltar para o login da Vila Ema','Voltar ao início').replace('pdf.worker.min-iDqQPrd3.mjs','pdf.worker.min-iDqQPrd3.js'))
+ (fiscal/'assets/pdf.worker.min-iDqQPrd3.mjs').rename(fiscal/'assets/pdf.worker.min-iDqQPrd3.js')
+ assert 'await acessoFiscal.entrar("controladoria"' in ler(fiscal/'assets/index-BAt7rpWC.js')
+ assert not re.search(r'localStorage|sessionStorage',ler(fiscal/'assets/index-BAt7rpWC.js'))
  for f in web.rglob('*'):
   if f.suffix not in {'.html','.js','.css'}: continue
   if re.search(r'planejamento_rt|rt_dia_dia|PRIVATE KEY|@gmail\.com|Só a gerência aprova cadastros',ler(f),re.I):
@@ -62,11 +104,13 @@ def montar():
 def android():
  app=destino/'android/app'
  gradle=app/'build.gradle'
- s=mudar(ler(gradle),'versionCode 1','versionCode 27')
- s=mudar(s,'versionName "1.0"','versionName "1.0.27"')
+ s=mudar(ler(gradle),'versionCode 1','versionCode 28')
+ s=mudar(s,'versionName "1.0"','versionName "1.0.28"')
  assert app_id in s
  gravar(gradle,s)
  main=app/'src/main'
+ strings=main/'res/values/strings.xml'
+ gravar(strings,ler(strings).replace('>Plano e Plano<','>Plano&amp;Plano<'))
  f=main/'AndroidManifest.xml'
  gravar(f,mudar(ler(f),'android:allowBackup="true"','android:allowBackup="false" android:usesCleartextTraffic="false"'))
  for f in (main/'res').glob('mipmap-*/ic_launcher*.png'):
@@ -75,6 +119,6 @@ def android():
  for f in (main/'res').glob('mipmap-anydpi-v26/ic_launcher*.xml'):
   f.unlink()
  if not (main/'assets/public'/pasta/'entrada.js').is_file(): raise ValueError('Sincronize os arquivos do Capacitor.')
- print('Aplicativo Android 1.0.27 preparado.')
+ print('Aplicativo Android 1.0.28 preparado.')
 if __name__=='__main__':
  {'montar':montar,'android':android}[sys.argv[2]]()
