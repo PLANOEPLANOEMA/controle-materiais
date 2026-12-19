@@ -67,6 +67,8 @@ async function iniciar(){
  auth=authAPI.getAuth(mod.app);
  window.gestaoObras=await import('./gestao.js');
  if(!window.PainelObras)throw Error();
- definirBusy(false);trocar('entrar');
+ const cadastro=window.location?.hash==='#primeiro-acesso';
+ if(cadastro)window.history.replaceState(null,'',window.location.pathname+window.location.search);
+ definirBusy(false);trocar(cadastro?'criar':'entrar');
 }
 iniciar().catch(()=>aviso('Não foi possível conectar ao serviço de acesso. Atualize a página ou tente em outra rede.',true));
