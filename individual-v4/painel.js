@@ -90,7 +90,7 @@ function abrir(api){
     const o=pegar(s.obra),pendente=s.status==='pendente',liberada=s.status==='aprovada';
     return `<article class="linha solicitacao"><span class="avatar">${iniciais(s.nome)}</span><div class="flex"><b>${esc(s.nome)}</b><small>${esc(s.email)}</small><small>${esc(o?.nome||'Código não identificado')} · ${esc(o?.codigo||s.obra.toUpperCase())} · ${esc(data(s.quando))}</small></div>${pendente?`<div class="acoes">${bot('negar','Recusar','x',s.id,'recusar')}${bot('aceitar','Permitir entrada','ok',s.id,'forte')}</div>`:`<span class="tag ${liberada?'':'inativo'}">${liberada?'Aprovada · '+esc(cargos[s.cargo]):'Recusada'}</span>`}</article>`;
   };
-  return `<div class="cab"><div><h1>Solicitações</h1><p>Só o administrador geral pode aprovar ou recusar o primeiro acesso.</p></div>${api.demo?bot('simularCadastro','Simular cadastro','plus','','forte'):''}</div>
+  return `<div class="cab"><div><h1>Solicitações</h1><p>Confira a identidade, a obra e o cargo antes de aprovar. O cadastro envia o pedido antes da confirmação do e-mail. A entrada exige e-mail confirmado.</p></div>${api.demo?bot('simularCadastro','Simular cadastro','plus','','forte'):''}</div>
   <div class="bloco"><h2>Aguardando sua decisão (${pendentes().length})</h2>${pendentes().map(linha).join('')||vazio('Nenhuma solicitação pendente.')}</div>
   <div class="bloco anteriores"><h2>Decisões anteriores</h2>${lista.filter(s=>s.status!=='pendente').sort((a,b)=>b.decididoEm-a.decididoEm).map(linha).join('')||vazio('Nenhuma decisão registrada.')}</div>`;
  }
@@ -290,7 +290,7 @@ function abrir(api){
     ${criar?'<p>Informe o código de uma das obras ao supervisor. Ele cria a própria senha e confirma o e-mail. Você ainda precisa aprovar o pedido em Solicitações.</p>':''}`:`${campo('nome','Nome completo')}${campo('email','E-mail individual',180,true,'email',criar?'':'readonly')}<h4>Permissões por obra</h4>
     ${dados.obras.map(o=>`<label>${esc(o.nome)}${o.ativo?'':' · pausada'}<select name="obra-${esc(o.id)}" ${!o.ativo?'disabled':''}>
     <option value="">Sem acesso</option>${Object.keys(cargos).filter(c=>c!=='supervisor'&&(c!=='go'||map[o.id]==='go')).map(c=>`<option value="${c}" ${(map[o.id]||(pre===o.id?'almoxarife':''))===c?'selected':''}>${cargos[c]}</option>`).join('')}</select></label>`).join('')||vazio('Cadastre a obra primeiro.')}
-    ${criar?'<p>O pré-cadastro não libera a entrada. Após confirmar o e-mail, a pessoa precisa enviar uma solicitação para você aprovar.</p>':''}`;
+    ${criar?'<p>O pré-cadastro não libera a entrada. O Primeiro acesso da pessoa envia a solicitação para você aprovar.</p>':''}`;
   d.innerHTML=`<form><div class="tit"><h2>${o?(criar?'Nova obra':'Editar obra'):sup?(criar?'Novo supervisor':'Editar supervisor'):(criar?'Novo usuário':'Editar usuário')}</h2>${bot('cancelar','Fechar','x','','simples')}</div>
   ${o?campo('nome','Nome da obra')+campo('codigo','Código da obra',44,true,'text',criar?'pattern="[A-Za-z][A-Za-z0-9\\\\x2d]{1,43}" placeholder="Ex. VE-01"':'readonly')+campo('endereco','Endereço',160,false)+campo('responsavel','Responsável',80,false):pessoa}
   <label>Situação<select name="ativo"><option value="1">${o?'Ativa':'Ativo'}</option><option value="0" ${item.ativo===false?'selected':''}>${o?'Pausada':'Bloqueado'}</option></select></label>

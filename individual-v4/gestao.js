@@ -49,6 +49,14 @@ function pedirDados(){
    document.body.append(d);d.showModal();
  });
 }
+export async function enviarPrimeiroPedido(user,nome,obra){
+ if(!user?.uid || user.uid!==auth.currentUser?.uid || !user.email || !nome.trim() || nome.length>80 || !idObra(obra))throw Error();
+ const ref=doc(db,'solicitacoes',user.uid);
+ await runTransaction(db,async tx=>{
+   if(auth.currentUser?.uid!==user.uid)throw Error();
+   tx.set(ref,{uid:user.uid,email:user.email,nome:nome.trim(),obra,status:'pendente',quando:serverTimestamp()});
+ });
+}
 export async function solicitarCadastro(user,formulario=pedirDados){
  if(!user.emailVerified||!user.email||user.uid!==auth.currentUser?.uid)throw Error();
  const ref=doc(db,'solicitacoes',user.uid);
@@ -235,6 +243,16 @@ async function supervisao(u,ids,viva){
  });
 }
 export async function escolher(u,ids,viva){
+ if(u.geral&&window.areaLogin==='obra'){
+   const obras=(await getDocsFromServer(collection(db,'obras'))).docs.map(naTela).filter(o=>o.ativo);
+   if(!viva()||!obras.length)throw Error();
+   if(obras.length===1)return obras[0].id;
+   return new Promise((resolve,reject)=>window.PainelObras.abrir({
+      u:{...u,geral:false,role:'escolha'},carregar:async()=>({obras,usuarios:[],eventos:[]}),
+      entrar:id=>viva()&&obras.some(o=>o.id===id)?resolve(id):reject(Error()),
+      fechar:()=>{sair().finally(()=>location.reload());reject(Error())}
+   }));
+ }
  if(u.role==='supervisor')return supervisao(u,ids,viva);
  if(u.geral)await addDoc(collection(db,'auditoria'),evento(u,'painel'));
  if(!viva())throw Error();

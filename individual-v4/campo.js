@@ -6,7 +6,7 @@
  conectar();addEventListener('online',conectar);addEventListener('offline',conectar);
  if(sessao.geral||sessao.varias){
  const trocar=document.createElement('button');trocar.className='campo-trocar';trocar.textContent=sessao.geral?'Voltar ao painel':'Trocar obra';
- trocar.onclick=()=>{if(confirm('Confira se há dados pendentes. Para proteger as informações, entre novamente para trocar de obra.'))auth.logout()};cabecalho.append(trocar)}
+ trocar.onclick=()=>{if(confirm('Confira se há dados pendentes. Para proteger as informações, entre novamente para trocar de obra.')){if(sessao.geral)history.replaceState(null,'',location.pathname+'#painel-geral');auth.logout()}};cabecalho.append(trocar)}
 // Pedidos e reenvio usam a mesma sessão e a mesma obra do estoque.
  const avisos=document.createElement('div');
  avisos.className='pendencias-campo';avisos.setAttribute('aria-live','polite');

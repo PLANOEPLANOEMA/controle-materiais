@@ -20,10 +20,19 @@
  });
  window.addEventListener('appinstalled',()=>{instalar.hidden=ajuda.hidden=true;evento=null});
  const painel=document.getElementById('ir-painel');
- painel.onclick=()=>{
+ const gestao=location.hash==='#painel-geral';
+ window.areaLogin=gestao?'painel':'obra';
+ if(gestao){
    document.getElementById('acesso-titulo').textContent='Painel Geral';
-   document.getElementById('aviso').textContent='Use a conta de Administrador Geral ou de supervisor. As demais contas entram na obra autorizada.';
-   document.getElementById('login-input').focus();
+   painel.textContent='Voltar ao Controle de Materiais';
+   document.getElementById('criar').hidden=true;
+   document.getElementById('criar').parentElement.style.gridTemplateColumns='1fr';
+   document.querySelector('#login-screen .linha-secundaria').hidden=true;
+ }else{
+   document.getElementById('criar').parentElement.prepend(document.getElementById('criar'));
+ }
+ painel.onclick=()=>{
+   if(gestao){history.replaceState(null,'',location.pathname+location.search);location.reload()}
+   else location.assign('./painel/');
  };
- if(location.hash==='#painel-geral')document.getElementById('acesso-titulo').textContent='Painel Geral';
 })();

@@ -96,6 +96,8 @@ export async function entrar(area, email, senha) {
     if(user.emailVerified!==true)throw Object.assign(Error(),{pedido:'verificar'});
     const ref = doc(db, 'acessos', user.uid);
     let snap = await getDocFromServer(ref);
+    if(area==='obra'&&window.areaLogin==='painel'&&(!snap.exists()||!(snap.data().geral===true||supervisor(snap.data()))))throw Object.assign(Error(),{pedido:'equipe'});
+    if(area==='obra'&&window.areaLogin==='obra'&&snap.exists()&&supervisor(snap.data()))throw Object.assign(Error(),{pedido:'supervisao'});
     if(!snap.exists() && area==='obra' && window.gestaoObras && sequencia===tentativa) {
       const resultado=await window.gestaoObras.solicitarCadastro(user);
       if(['pendente','recusada','cancelada'].includes(resultado))throw Object.assign(Error(),{pedido:resultado});
