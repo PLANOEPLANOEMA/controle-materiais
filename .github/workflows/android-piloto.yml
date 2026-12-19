@@ -32,7 +32,16 @@ jobs:
           export JAVA_HOME="$JAVA_HOME_21_X64"
           export PATH="$JAVA_HOME/bin:$PATH"
           cd "$RUNNER_TEMP/almoxarifado/android"
-          bash ./gradlew --no-daemon assembleRelease
+          # Usar o espelho de Maven Central mantido pelo Google, sem substituir o repositório Android.
+          cat > "$RUNNER_TEMP/central.gradle" <<'GRADLE'
+          allprojects { p ->
+              [p.buildscript.repositories, p.repositories].each { repos ->
+                  repos.google()
+                  repos.maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
+              }
+          }
+          GRADLE
+          bash ./gradlew -I "$RUNNER_TEMP/central.gradle" --no-daemon --max-workers=2 assembleRelease
       - name: Assinar o piloto e validar o instalador
         shell: bash
         run: |
