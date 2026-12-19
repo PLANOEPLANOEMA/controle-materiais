@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' https://www.gstatic.com/firebasejs/10.12.4/; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebaseinstallations.googleapis.com; frame-src 'none'">
+<meta name="robots" content="noindex,nofollow">
+<title>Gestão de obras • Plano&amp;Plano</title>
+<link rel="icon" href="../logo.png"><link rel="stylesheet" href="./entrada.css">
+<script src="./painel.js" defer></script><script type="module" src="./entrada.js"></script>
+</head>
+<body>
+<main id="acesso">
+<section class="marca">
+<img src="../logo.png" alt="Plano &amp; Plano" width="84" height="84">
+<div class="titulo"><span>PLANO&amp;PLANO</span><h1>Gestão de obras</h1><p>Acompanhe materiais, equipamentos, contratos e romaneios de cada obra.</p></div>
+<svg viewBox="0 0 490 224" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true">
+<defs><pattern id="andares" width="26" height="20" patternUnits="userSpaceOnUse"><path d="M4 15V5h15v10z"/></pattern><pattern id="base" width="48" height="48" patternUnits="userSpaceOnUse"><path d="M0 48V0H48" stroke-opacity=".18"/></pattern></defs>
+<path fill="url(#base)" stroke="none" d="M0 0h490v224H0z"/>
+<path d="M3 205h484M0 213h490M72 202V27H58v175M58 54l14 14-14 14 14 14-14 14 14 14-14 14 14 14-14 14 14 14-14 14M60 27l6-18 4 18M24 28h179l14 10H14zM24 28 66 9l127 19M162 38v30l-4 4 4 4 5-5M30 38v14h17V38"/>
+<path d="M90 204V107l80-16 46 16v97M170 91v113M90 116l80-14 46 13M349 125l57-21 53 14v86M406 104v100M214 205V61l94-32 41 15v161M308 29v176M214 72l94-30 41 15M253 48V34l34-10 35 12"/>
+<path fill="url(#andares)" d="M222 81h78v119h-78zM98 121h64v79H98zM357 130h45v70h-45z"/>
+<path d="M317 67l23 7m-23 13 23 7m-23 13 23 7m-23 13 23 7m-23 13 23 7m-23 13 23 7m-23 13 23 7M180 123l26 7m-26 13 26 7m-26 13 26 7m-26 13 26 7M412 121l41 10m-41 10 41 10m-41 10 41 10m-41 10 41 10"/>
+</svg>
+<small>Criação e desenvolvimento · ADM Gustavo Mingas</small>
+</section>
+<section class="entrada">
+<div class="trava"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg> Acesso individual</div>
+<h2 id="titulo">Entrar no painel</h2>
+<p id="descricao">Use o e-mail verificado da sua conta.</p>
+<form id="conta" autocomplete="on" method="post">
+<label>E-mail<input type="email" name="email" required maxlength="180" autocapitalize="none" autocomplete="username" placeholder="Seu e-mail" spellcheck="false"></label>
+<label id="linhaSenha"><span id="rotulo">Senha</span><input type="password" name="senha" required maxlength="256" autocomplete="current-password" placeholder="Sua senha"></label>
+<label id="linhaConfirme" hidden>Confirme a senha<input type="password" name="confirme" disabled autocomplete="new-password" placeholder="Repita a nova senha"></label>
+<button id="enviar" type="submit" disabled>Entrar</button>
+<output id="aviso" role="status" aria-live="polite">Conectando ao serviço de acesso…</output>
+</form>
+<div class="opcoes"><button id="criar" disabled>Primeiro acesso</button><button id="recuperar" disabled>Esqueci minha senha</button><button id="voltar" hidden>Voltar para o login</button></div>
+<a href="../">← Controle de materiais da obra</a>
+<noscript>Ative o JavaScript para entrar.</noscript>
+</section>
+</main>
+</body>
+</html>
