@@ -14,12 +14,12 @@ function trocar(dest){
   modo=dest;
   const nova=dest==='criar',rec=dest==='recuperar',login=dest==='entrar';
   const [titulo,descricao,acao]={
-    entrar:gestao?['Acesso da gerência e supervisão','Só a gerência aprova cadastros. Supervisores consultam suas obras.','Entrar no Painel Geral']:['Acesso da equipe','Entre com sua conta aprovada ou solicite acesso à obra.','Entrar na obra'],
+    entrar:gestao?['Acesso da gerência e supervisão','','Entrar no Painel Geral']:['Acesso da equipe','Entre com sua conta aprovada ou solicite acesso à obra.','Entrar na obra'],
     criar:['Primeiro acesso','O pedido segue para o administrador geral. Para entrar, confirme o e-mail e aguarde a aprovação.','Cadastrar e solicitar acesso'],
     recuperar:['Recuperar senha','Informe o e-mail cadastrado para receber o link de recuperação.','Enviar link'],
     verificar:['Confirmar e-mail','Digite a senha da conta para receber outro link de confirmação.','Reenviar verificação']
   }[dest];
-  el('titulo').textContent=titulo;el('descricao').textContent=descricao;el('enviar').textContent=acao;
+  el('titulo').textContent=titulo;el('descricao').textContent=descricao;el('descricao').hidden=!descricao;el('enviar').textContent=acao;
   solicitante.hidden=destino.hidden=nome.disabled=obra.disabled=!nova;
   nome.required=obra.required=nova;
   if(!nova)nome.value=obra.value='';
