@@ -29,18 +29,23 @@ jobs:
           from pathlib import Path
           from urllib.parse import urlparse
           import hashlib, mimetypes
-          base='https://teste.invalid/controle-materiais/'
+          
           arquivo='PlanoEPlano-1.0.28.apk'
           esperado='134d854be0e600cc7ad8449828f78203e3725655db2b524ae29fc82b92e7dc8d'
           assert hashlib.sha256(Path('downloads',arquivo).read_bytes()).hexdigest()==esperado
-          def local(route):
-              url=urlparse(route.request.url)
-              if url.netloc=='teste.invalid' and url.path.startswith('/controle-materiais/'):
-                  caminho=url.path.removeprefix('/controle-materiais/') or 'index.html'
-                  f=Path(caminho)
-                  if (caminho in ['index.html','logo.png','manifest.json','downloads/'+arquivo] or caminho.startswith('individual-v5/')) and f.resolve().is_relative_to(Path.cwd()) and f.is_file():
-                      return route.fulfill(path=str(f),content_type=mimetypes.guess_type(caminho)[0] or 'application/octet-stream')
-              return route.abort()
+          from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
+          import re,threading
+          class Servidor(SimpleHTTPRequestHandler):
+              def do_GET(self):
+                  rota=urlparse(self.path).path
+                  if not rota.startswith('/controle-materiais/'):return self.send_error(404)
+                  caminho=rota.removeprefix('/controle-materiais/') or 'index.html'
+                  if not (caminho in ['index.html','logo.png','manifest.json','downloads/'+arquivo] or caminho.startswith('individual-v5/')):return self.send_error(404)
+                  self.path='/'+caminho
+                  return super().do_GET()
+          serv=ThreadingHTTPServer(('127.0.0.1',0),Servidor)
+          threading.Thread(target=serv.serve_forever,daemon=True).start()
+          base='http://127.0.0.1:'+str(serv.server_port)+'/controle-materiais/'
           with sync_playwright() as pw:
               navegador=pw.chromium.launch(executable_path='/usr/bin/google-chrome',headless=True)
               for tipo,largura in [('Android',360),('Android',320),('computador',1280),('iPhone',390)]:
@@ -48,7 +53,7 @@ jobs:
                   opts.pop('default_browser_type',None)
                   opts['viewport']={'width':largura,'height':780 if largura!=320 else 640}
                   ctx=navegador.new_context(**opts,accept_downloads=True,service_workers='block')
-                  ctx.route('**/*',local)
+                  ctx.route(re.compile('^https://'),lambda r:r.abort())
                   tab=ctx.new_page()
                   tab.set_default_timeout(6500)
                   tab.goto(base,wait_until='domcontentloaded')
@@ -82,6 +87,7 @@ jobs:
                   print('OK',tipo,largura)
                   ctx.close()
               navegador.close()
+          serv.shutdown()
           PY
   conferir-publicacao:
     needs: interface
