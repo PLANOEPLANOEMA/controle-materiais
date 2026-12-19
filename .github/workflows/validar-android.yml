@@ -58,6 +58,8 @@ jobs:
       - name: Conferir login, cadastro e recuperação de senha sem enviar informações
         run: |
           set -euo pipefail
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          adb wait-for-device
           python3 - <<'PY'
           import subprocess, time, re, xml.etree.ElementTree as ET
           def adb(*args):return subprocess.check_output(['adb',*args],timeout=25)
@@ -72,7 +74,9 @@ jobs:
                       continue
                   itens=[(e,e.get('text','')+' '+e.get('content-desc','')+' '+e.get('hint','')) for e in arv.iter('node')]
                   visivel=' '.join(s for _,s in itens)
-                  if not all(t in visivel for t in textos):time.sleep(2);continue
+                  if not all(t in visivel for t in textos):
+                      if time.monotonic()>fim-42:adb('shell','input','swipe','510','1700','510','1030','400')
+                      time.sleep(2); continue
                   assert 'E014' not in visivel and 'Instalar aplicativo' not in visivel
                   if botao:
                       possiveis=[e for e,t in itens if botao in t and e.get('enabled')=='true']
@@ -82,6 +86,7 @@ jobs:
                       adb('shell','input','tap',str((x+x2)//2),str((y+y2)//2))
                   print('Tela confirmada:',textos[0])
                   return
+              if 'visivel' in locals():print('Tela de teste, sem preenchimento:',visivel[:350])
               raise Exception('Elemento esperado não confirmado: '+textos[0])
           aguardar(['Controle de Materiais','Painel Geral','Controladoria'],'Painel Geral')
           aguardar(['Entrar no Painel Geral'],'Voltar ao início')
