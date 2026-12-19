@@ -1,0 +1,69 @@
+name: Testar APK Android
+on:
+  push:
+    branches: [validar-android-27]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verificar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Conferir o APK exato da versão piloto
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download 50509979503 -R "$GITHUB_REPOSITORY" -n Almoxarifado-Android-1.0.27
+          echo "0dda3b0b4726e7364b4e28babc851dca4be01dbab7108a85637dc80af273975f  Almoxarifado-1.0.27.apk" | sha256sum -c -
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose Almoxarifado-1.0.27.apk
+      - name: Iniciar emulador Android 14 e instalar
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          if [ ! -w /dev/kvm ]; then sudo setfacl -m u:"$(id -un)":rw /dev/kvm; fi
+          sdkmanager 'system-images;android-34;google_apis;x86_64' >/dev/null
+          echo no | avdmanager create avd -n obra -k 'system-images;android-34;google_apis;x86_64' -d pixel_5 --force
+          emulator -avd obra -no-window -no-boot-anim -no-audio -no-snapshot -gpu swiftshader_indirect -camera-back none -camera-front none > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 180 adb wait-for-device
+          timeout 200 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
+          adb shell input keyevent 82
+          adb shell wm size 1080x2400
+          adb shell wm density 340
+          adb install Almoxarifado-1.0.27.apk
+          adb shell am start -W -n com.plano.controlemateriais.piloto/.MainActivity
+      - name: Conferir login, cadastro e recuperação de senha sem enviar informações
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import subprocess, time, re, xml.etree.ElementTree as ET
+          def adb(*args):return subprocess.check_output(['adb',*args],timeout=25)
+          def aguardar(textos,botao=None):
+              fim=time.monotonic()+65
+              while time.monotonic()<fim:
+                  try:
+                      adb('shell','uiautomator','dump','/sdcard/controle.xml')
+                      arv=ET.fromstring(adb('exec-out','cat','/sdcard/controle.xml'))
+                  except (ET.ParseError,subprocess.SubprocessError):
+                      time.sleep(2)
+                      continue
+                  itens=[(e,e.get('text','')+' '+e.get('content-desc','')+' '+e.get('hint','')) for e in arv.iter('node')]
+                  visivel=' '.join(s for _,s in itens)
+                  if not all(t in visivel for t in textos):time.sleep(2);continue
+                  assert 'E014' not in visivel and 'Instalar aplicativo' not in visivel
+                  if botao:
+                      possiveis=[e for e,t in itens if botao in t and e.get('enabled')=='true']
+                      if not possiveis:time.sleep(2);continue
+                      b=next((e for e in possiveis if e.get('clickable')=='true'),possiveis[-1])
+                      x,y,x2,y2=map(int,re.findall(r'\d+',b.get('bounds')))
+                      adb('shell','input','tap',str((x+x2)//2),str((y+y2)//2))
+                  print('Tela confirmada:',textos[0])
+                  return
+              raise Exception('Elemento esperado não confirmado: '+textos[0])
+          aguardar(['Almoxarifado','Entrar na obra','Primeiro acesso'],'Primeiro acesso')
+          aguardar(['Código da obra','Nome completo','Cadastrar e solicitar acesso'],'Voltar para o login')
+          aguardar(['Esqueci minha senha','Entrar na obra'],'Esqueci minha senha')
+          aguardar(['Recuperar senha','Enviar link'])
+          PY
+          adb emu kill
