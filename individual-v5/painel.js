@@ -7,6 +7,7 @@ const ativo=p=>p.ativo&&!p.pendente;
 const contaObra=(dados,o)=>dados.usuarios.filter(p=>!p.geral&&Object.hasOwn(p.obras||{},o.id));
 const filtrar=(txt,q)=>txt.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase().includes(q.normalize('NFD').replace(/\p{Diacritic}/gu,'').trim().toLowerCase());
 const icones={
+ pdf:'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4',
  contrato:'M5 3h10l4 4v14H5zM14 3v6h5M8 13h8M8 17h5',
  folha:'M5 2h14v20l-3-2-4 2-4-2-3 2zM8 7h8M8 11h8M8 15h4',
  pedidos:'M3 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M14 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M16 10l2 2 4-5',
@@ -31,7 +32,7 @@ const data=t=>new Date(t).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',
 function abrir(api){
  const box=document.createElement('div');box.id='area-geral';document.body.append(box);
  const r=box.attachShadow({mode:'open'}),$=s=>r.querySelector(s),u=api.u;
- const estilo=window.estiloGeral?`<style>${window.estiloGeral}</style>`:'<link rel="stylesheet" href="./individual-v5/painel.css">';
+ const estilo=window.estiloGeral?`<style>${window.estiloGeral}</style>`:'<link rel="stylesheet" href="./individual-v5/painel.css?v=29">';
  let dados={obras:[],usuarios:[],eventos:[]},aba='inicio',selecionada='',termo='',obraFiltro='',espera=false,geracao=0;
  const supervisao=u.role==='supervisor'&&!u.geral;
  const ehSupervisor=p=>Object.values(p?.obras||{}).includes('supervisor');
@@ -70,12 +71,18 @@ function abrir(api){
   if(aba==='pessoas')return listaPessoas(dados.usuarios.filter(p=>(!obraFiltro||p.geral||Object.hasOwn(p.obras||{},obraFiltro))&&filtrar([p.nome,p.email,...Object.values(p.obras||{}).map(x=>cargos[x])].join(' '),termo)));
   return log(dados.eventos.filter(e=>(!obraFiltro||e.obra===obraFiltro)&&filtrar([eventos[e.evento],nome(e.uid),e.origem,tituloObra(e.obra)].join(' '),termo)));
  }
+ function relatorio(o){
+   if(!o?.ativo||!(u.geral||supervisao)||api.demo||api.retrato)return '';
+   if(o.pendenteResumo&&u.geral)return '<div class="nota">Dados operacionais indisponíveis. Atualize para tentar novamente.</div>';
+   if(o.pendenteResumo)return '<div class="nota">O relatório ficará disponível após a primeira atualização da gerência.</div>';
+   return `<div class="tit relatorio"><div><h2>Relatório da obra</h2><small>Gráficos, alertas e listas completas · ${o.horaResumo?'Resumo de '+dia(o.horaResumo):'Dados do painel'}</small></div>${bot('pdf','Baixar relatório PDF','pdf',o.id,'forte')}</div>${o.syncFalhou?'<div class="nota">Não foi possível atualizar a supervisão. Tente atualizar o painel.</div>':''}`;
+ }
  function detalhe(o){
     const [m,v,eq,en,rom]=metricas(o);
     const ps=contaObra(dados,o);
     const abasDados=[['Materiais',m],['Movimentações',v],['Entregas',en],['Equipamentos',eq],['Romaneios',rom]];
     return `${bot('obras','Todas as obras','voltar','','link')}<div class="cab"><div><small>${esc(o.codigo)} · ${o.ativo?'Ativa':'Pausada'}</small><h1>${esc(o.nome)}</h1><p>${esc(o.endereco||'Sem endereço')} · ${esc(o.responsavel||'Sem responsável')}</p></div><div class="acoes">${bot('editarObra','Editar','editar',o.id)}${o.ativo?bot('entrar',api.demo?'Simular app':'Abrir controles','prox',o.id,'forte'):''}</div></div>
-    ${o.ativo?resumoModulos()+grade(abasDados.slice(0,4).map(([n,k],j)=>[n,k,['caixa','move','historico','obras'][j]])):vazio('Acesso pausado. Edite a obra para reativá-la.')}
+    ${relatorio(o)}${o.ativo?resumoModulos()+grade(abasDados.slice(0,4).map(([n,k],j)=>[n,k,['caixa','move','historico','obras'][j]])):vazio('Acesso pausado. Edite a obra para reativá-la.')}
     <div class="dividir"><div class="bloco"><div class="tit"><h2>Equipe da obra</h2>${bot('novaPessoa','Vincular','plus',o.id,'link')}</div>${listaPessoas(ps)}</div>
     <div class="bloco"><h2>Atividade da obra</h2>${log(dados.eventos.filter(e=>e.obra===o.id).slice(0,5))}</div></div>
     ${o.ativo?`<div class="bloco"><div class="tit"><h2>Estoque</h2><small>${rom} romaneios</small></div>${(o.materiais||[]).slice(0,12).map(m=>`<div class="linha"><span class="flex">${esc(m.nome||m.material||'Item cadastrado')}</span><b>${esc(m.quantidade)} ${esc(m.unidade||'')}</b></div>`).join('')||vazio('Obra sem materiais cadastrados.')}</div>`:''}`;
@@ -236,7 +243,7 @@ function abrir(api){
    const voltar=api.demo?bot('voltarGeral','Voltar à administração','voltar','','link'):'';
    const titulo=api.retrato?'Consulta do backup':o?o.nome:'Minhas obras';
    return `${o?bot('obras','Minhas obras','voltar','','link'):''}${voltar}<div class="cab"><div><h1>${esc(titulo)}</h1><p>${esc(api.retrato||u.nome+' · Somente consulta das obras autorizadas')}</p></div><span class="tag">${api.retrato?'Arquivo local':'Supervisor'}</span></div>
-    ${resumoModulos()}${o?'':`<div class="tit"><h2>Obras sob sua supervisão</h2></div>${cards(os.filter(x=>!recorte||x.id===recorte))}`}`;
+    ${relatorio(o)}${resumoModulos()}${o?'':`<div class="tit"><h2>Obras sob sua supervisão</h2></div>${cards(os.filter(x=>!recorte||x.id===recorte))}`}`;
  }
 
  function tela(){
@@ -325,6 +332,18 @@ function abrir(api){
   if(a==='cancelar')return $('dialog').close();
   if(a==='sair'){desligar?.();return api.fechar()}
   if(a==='atualizar')return carregar();
+  if(a==='pdf'){
+    if(!id||selecionada!==id||!pegar(id)?.ativo||!(u.geral||supervisao)||!api.paraRelatorio||api.demo||api.retrato)return;
+    const v=geracao;
+    espera=true;b.disabled=true;b.textContent='Preparando PDF…';
+    const valida=()=>box.isConnected&&geracao===v&&selecionada===id&&pegar(id)?.ativo&&window.acessoSeguro?.atual()===u;
+    Promise.resolve().then(()=>api.paraRelatorio(id)).then(async o=>{
+      if(!valida()||o.id!==id||o.pendenteResumo||!o.ativo)throw Error();
+      await window.RelatorioObra.baixar(o,valida);
+    }).catch(()=>{if(box.isConnected)mensagem('PDF indisponível. Atualize a obra e confira a conexão e seu vínculo.')})
+    .finally(()=>{espera=false;b.disabled=false;b.textContent='Baixar relatório PDF'});
+    return;
+  }
   if(a==='consultar'&&(u.geral||supervisao)&&Object.hasOwn(modulos,id)){
     modulo=id;limparFiltro();desenhar();$('.operacoes')?.focus?.({preventScroll:true});
     $('.operacoes')?.scrollIntoView?.({block:'start'});return;

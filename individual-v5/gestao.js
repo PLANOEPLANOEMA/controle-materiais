@@ -1,4 +1,4 @@
-import './operacao.js';
+import './operacao.js?v=29';
 import { app, atual, confirmarAdmin, sair } from './acesso.js';
 import {getAuth, createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, signOut} from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-auth.js';
 import {getFirestore, collection, doc, getDocsFromServer, getDocFromServer, runTransaction, addDoc, serverTimestamp, onSnapshot, query, limit, orderBy} from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js';
@@ -147,6 +147,32 @@ export function primeiro(){
  d.querySelector('form').onsubmit=e=>{e.preventDefault();executar(true)};
  d.querySelector('#recuperar').onclick=()=>executar(false);
 }
+// A leitura consistente e a publicação do resumo usam a mesma transação.
+// O resumo é reconstruído pela lista de campos operacionais, sem copiar documentos.
+async function consolidar(u,id,viva,publicar){
+ const conferir=()=>{if(!viva()||atual()!==u||!u.geral||u.role!=='geral'||u.obra||!idObra(id))throw Error()};
+ conferir();
+ const op=globalThis.Operacao;
+ const obtido=await runTransaction(db,async tx=>{
+   conferir();
+   const [perfil,obra]=await Promise.all([tx.get(doc(db,'acessos',u.uid)),tx.get(doc(db,'obras',id))]);
+   if(perfil.data()?.ativo!==true||perfil.data()?.geral!==true||obra.data()?.ativo!==true)throw Error();
+   const docs=Object.fromEntries(await Promise.all(op.chaves.map(async k=>{
+     const ref=id==='vila-emma'?doc(db,'controle',k):doc(db,'obras',id,'controle',k);
+     return [k,(await tx.get(ref)).data()];
+   })));
+   conferir();
+   const dados=op.montar(docs);
+   if(publicar){
+     const resumo=op.montar(docs,true);
+     if(new Blob([JSON.stringify(resumo)]).size>850000)throw Error();
+     tx.set(doc(db,'obras',id,'painel','resumo'),{versao:1,quando:serverTimestamp(),resumo});
+   }
+   return {...obraNaTela(obra),...dados,entregas:(docs.entregas_materiais?.registros||[]).map(()=>({})),horaConsulta:Date.now()};
+ });
+ conferir();
+ return obtido;
+}
 async function carregar(u,ids,viva){
  if(!viva())throw Error();
  if(!u.geral) {
@@ -159,12 +185,12 @@ async function carregar(u,ids,viva){
  for(const o of obras) {
    if(!viva())throw Error();
    if(!o.ativo)continue;
-   const dados=await globalThis.Operacao.ler(async chave=>{
-     const doc=(await (o.id==='vila-emma'?ler('controle',chave):ler('obras',o.id,'controle',chave))).data();
-     if(chave==='entregas_materiais')o.entregas=(doc?.registros||[]).map(()=>({}));
-     return doc;
-   });
-   Object.assign(o,dados);
+   try {Object.assign(o,await consolidar(u,o.id,viva,true))}
+   catch {
+     if(!viva()||atual()!==u)throw Error();
+     try{Object.assign(o,await consolidar(u,o.id,viva,false),{syncFalhou:true})}
+     catch{Object.assign(o,{syncFalhou:true,pendenteResumo:true})}
+   }
  }
  if(!viva())throw Error();
  return {obras,solicitacoes:pedidos.docs.map(pedidoNaTela),usuarios:[...perfis.filter(p=>p.geral===true||Object.keys(p.obras||{}).length),...reservas.map(p=>({...p,pendente:true}))],
@@ -218,10 +244,10 @@ async function supervisao(u,ids,viva){
      document.body.hidden=true;
      sair().catch(()=>{}).finally(()=>location.reload());reject(Error());
    };
-   const carregar=async()=>{
+   const carregar=async(alvo)=>{
      if(fim||!viva()||atual()!==u)throw Error();
      const obras=[];
-     for(const id of ids){
+     for(const id of alvo?[alvo]:ids){
        if(fim||!viva()||!idObra(id))throw Error();
        try{
          const o=(await ler('obras',id)).data();
@@ -252,7 +278,17 @@ async function supervisao(u,ids,viva){
      }
      return ()=>parar.splice(0).forEach(f=>f());
    };
-   window.PainelObras.abrir({u,carregar,fechar,observar});
+   const paraRelatorio=async id=>{
+     const conferir=()=>{if(fim||!viva()||atual()!==u||!ids.includes(id)||!idObra(id))throw Error()};
+     conferir();
+     const p=(await ler('acessos',u.uid)).data();
+     if(!p?.ativo||p.geral||p.controladoria||p.obras?.[id]!=='supervisor'||Object.values(p.obras).some(v=>v!=='supervisor'))throw Error();
+     const [o]=(await carregar(id)).obras;
+     conferir();
+     if(!o?.ativo||o.id!==id||o.pendenteResumo||!Array.isArray(o.ausentes))throw Error();
+     return o;
+   };
+   window.PainelObras.abrir({u,carregar:()=>carregar(),fechar,observar,paraRelatorio});
  });
 }
 export async function escolher(u,ids,viva){
@@ -270,7 +306,7 @@ export async function escolher(u,ids,viva){
  if(u.geral)await addDoc(collection(db,'auditoria'),evento(u,'painel'));
  if(!viva())throw Error();
  return new Promise((resolve,reject)=>{
-   window.PainelObras.abrir({u,observar:u.geral?fn=>onSnapshot(collection(db,'solicitacoes'),s=>{
+   window.PainelObras.abrir({u,paraRelatorio:id=>consolidar(u,id,viva,false),observar:u.geral?fn=>onSnapshot(collection(db,'solicitacoes'),s=>{
       if(viva()&&!s.metadata?.fromCache&&s.docs)fn(s.docs.map(pedidoNaTela));
      },()=>{if(viva())sair().finally(()=>location.reload())}):undefined,carregar:()=>carregar(u,ids,viva),salvar:(...args)=>salvar(u,...args),
      entrar:id=>viva()?resolve(id):reject(Error()),fechar:()=>{sair().finally(()=>location.reload());reject(Error())}});

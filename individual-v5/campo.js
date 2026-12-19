@@ -66,14 +66,17 @@
  const opcoes=[
  ['visao-geral','Início','M3 10 12 3l9 7v11h-6v-7H9v7H3z'],
  ['materiais-obra','Estoque','M3 7l9-4 9 4-9 5zM3 7v10l9 5 9-5V7M12 12v10M8 5l9 5'],
- ['entregas-materiais','Entregas','M2 5h12v12H8m-4 0H2V5m12 4h4l4 5v3h-2m-5 0h-1M8 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0m12 0a2 2 0 1 1-4 0 2 2 0 1 1 4 0'],
+ ['entregas-materiais','Equipamentos','M3 17v-3a9 9 0 0 1 6-8.5M15 5.5a9 9 0 0 1 6 8.5v3M9 12V4h6v8M2 17h20v3H2z'],
+ ['registros','Romaneios','M6 4H4v18h16V4h-3M9 2h6v5H9zM8 12h8M8 16h6'],
  ['saldo-nf','Notas','M5 3h10l4 4v14H5zM9 11h6m-6 4h6M14 3v5h5'],
  ['menu','Mais','M4 6h16M4 12h16M4 18h16']];
  destino.replaceChildren();
  for(const [id,nome,icone] of opcoes){
+   if(id==='registros'&&!auth.pode('ver_romaneios'))continue;
    const alvo=document.querySelector(`.mobile-nav-button[data-section="${id}"]`)||document.querySelector(`nav button[data-section="${id}"]`);
    if(id!=='menu'&&(!alvo||alvo.style.display==='none'))continue;
    const b=document.createElement('button');b.dataset.tela=id;
+   b.type='button';b.setAttribute('aria-label',nome);b.title=id==='registros'?'Gerenciar Registros':nome;
    b.innerHTML=`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="${icone}"/></svg>${nome}`;
    b.onclick=()=>{if(id==='menu')return window.toggleMobileMenu();app.showSection(id,alvo);window.closeMobileMenu();window.scrollTo(0,0)};destino.append(b)
  }
