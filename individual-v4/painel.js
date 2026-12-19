@@ -253,7 +253,7 @@ function abrir(api){
  }
  function desenhar(){
   r.innerHTML=estilo+`<div class="shell"><aside><div class="marca"><img src="${esc(api.logo||'./logo.png')}" alt="Plano &amp; Plano"><div>Controle de<br>Materiais</div></div><div class="links">${Object.entries(abas).filter(([id])=>u.geral||id==='obras').map(([id,n])=>bot(id,n,id,'',((selecionada?'obras':aba)===id?'ligado':''))).join('')}</div>
-  <div class="assinatura">Criação e desenvolvimento<br><b>ADM Gustavo Mingas</b></div></aside>
+  <div class="assinatura">Criação e desenvolvimento<br><b>Gustavo Mingas</b></div></aside>
   <div class="corpo"><div class="topo"><div class="pessoa-id"><b>${u.geral?'Administração geral':api.retrato?'Arquivo de consulta':supervisao?'Painel de supervisão':'Minhas obras'}</b>${api.demo?'<small class="local">Demonstração · dados fictícios</small>':''}</div><div class="flex"></div>${api.retrato?'':bot('atualizar','Atualizar','atualizar','','simples')}<span class="avatar">${iniciais(u.nome)}</span><div class="conta"><b>${esc(u.nome)}</b><small>${u.geral?'Administrador Geral':api.retrato?'Somente leitura':supervisao?'Supervisor':'Equipe'}</small></div>${api.demo?'':bot('sair','Sair','sair','','simples')}</div>
   <div class="pagina">${tela()}</div></div></div><dialog></dialog><div id="notice" role="status"></div>`;
   contador();

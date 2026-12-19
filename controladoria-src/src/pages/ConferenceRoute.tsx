@@ -1,33 +1,41 @@
 import { useState, type FormEvent } from "react";
 import { ArrowRight, LockKeyhole } from "lucide-react";
 import Home from "./Home";
+import { carregarAcesso, type SessaoControladoria } from "@/_core/hooks/useAuth";
 
-const CONTROLADORIA_LOGIN = "controladoria";
-const CONTROLADORIA_PASSWORD = "Cont@123";
 const ASSET_BASE = import.meta.env.BASE_URL;
 
 export default function ConferenceRoute() {
   const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
-  const [unlocked, setUnlocked] = useState(false);
+  const [sessao, setSessao] = useState<SessaoControladoria | null>(null);
+  const [ocupado, setOcupado] = useState(false);
   const [loginError, setLoginError] = useState(false);
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const validLogin = login.trim().toLowerCase() === CONTROLADORIA_LOGIN;
-    if (validLogin && password === CONTROLADORIA_PASSWORD) {
-      setLoginError(false);
-      setLogin("");
-      setPassword("");
-      setUnlocked(true);
-      return;
-    }
-    setLogin("");
+    if (ocupado) return;
+    setOcupado(true);
+    setLoginError(false);
     setPassword("");
-    setLoginError(true);
+    try {
+      const acesso = await carregarAcesso();
+      const atual = await acesso.entrar("controladoria", login, password);
+      if (atual?.area !== "controladoria" || acesso.atual() !== atual) throw new Error();
+      setLogin("");
+      setSessao(atual);
+    } catch {
+      setLoginError(true);
+    } finally {
+      setOcupado(false);
+    }
   };
-
-  if (unlocked) return <Home />;
+  const sair = async () => {
+    setSessao(null);
+    try { await (await carregarAcesso()).sair(); }
+    finally { window.location.replace("/controle-materiais/"); }
+  };
+  if (sessao) return <Home nome={sessao.nome} sair={sair} />;
 
   return (
     <div className="auth-page auth-gate-page controladoria-password-page">
@@ -45,25 +53,25 @@ export default function ConferenceRoute() {
           <div className="auth-card-mark"><LockKeyhole size={20} /></div>
           <span className="auth-status">ACESSO INDEPENDENTE</span>
           <h1 id="controladoria-access-title">Entrar na Controladoria</h1>
-          <p className="auth-card-copy">Informe o login e a senha da Controladoria para abrir a conferência.</p>
+          <p className="auth-card-copy">Entre com seu e-mail individual e sua senha para abrir a conferência.</p>
 
           <div className="controladoria-signature">
             <span>Criação e desenvolvimento</span>
-            <strong>ADM Gustavo Mingas</strong>
+            <strong>Gustavo Mingas</strong>
             <small>Gestão com propósito e excelência</small>
           </div>
 
           <form className="auth-form" onSubmit={handleSubmit}>
-            <label htmlFor="controladoria-login">Login</label>
+            <label htmlFor="controladoria-login">E-mail individual</label>
             <input
               id="controladoria-login"
-              type="text"
+              type="email"
               value={login}
               onChange={(event) => {
                 setLogin(event.target.value);
                 setLoginError(false);
               }}
-              autoComplete="off"
+              autoComplete="username"
               autoFocus
               required
             />
@@ -76,12 +84,12 @@ export default function ConferenceRoute() {
                 setPassword(event.target.value);
                 setLoginError(false);
               }}
-              autoComplete="off"
+              autoComplete="current-password"
               required
               aria-describedby={loginError ? "controladoria-login-error" : undefined}
             />
-            {loginError && <p className="auth-feedback auth-feedback-error" id="controladoria-login-error" role="alert">Login ou senha incorretos. Tente novamente.</p>}
-            <button className="button button-primary auth-submit" type="submit">
+            {loginError && <p className="auth-feedback auth-feedback-error" id="controladoria-login-error" role="alert">Acesso não autorizado. Confira sua conta e a conexão.</p>}
+            <button className="button button-primary auth-submit" disabled={ocupado} type="submit">
               <span>Acessar Conferência</span><ArrowRight size={15} />
             </button>
           </form>

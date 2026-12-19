@@ -24,10 +24,9 @@ import {
 } from "lucide-react";
 import { createWorker, PSM, type Block } from "tesseract.js";
 import { hasInssRetention, parseNfseOcr, type ExtractedField } from "@/lib/nfse-ocr";
-import { useAuth } from "@/_core/hooks/useAuth";
 
 const ASSET_BASE = import.meta.env.BASE_URL;
-const EXAMPLE_IMAGE = `${ASSET_BASE}assets/nfse-exemplo.png`;
+const EXAMPLE_IMAGE = `${ASSET_BASE}assets/nfse-exemplo.svg`;
 async function renderPdfPages(file: File) {
   const [pdfjsLib, pdfWorker] = await Promise.all([import("pdfjs-dist"), import("pdfjs-dist/build/pdf.worker.min.mjs?url")]);
   pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker.default;
@@ -254,9 +253,9 @@ const initialGroups: Group[] = [
     title: "Identificação da nota",
     icon: FileText,
     fields: [
-      { id: "numero", label: "Número da NFS-e", value: "4", status: "claro", evidence: { label: "Número da nota", top: 5, left: 1.2, width: 15.2, height: 9.5 } },
-      { id: "competencia", label: "Competência", value: "03/12/2026", status: "revisar", evidence: { label: "Competência", top: 5, left: 25.8, width: 18, height: 8 } },
-      { id: "emissao", label: "Data e hora da emissão", value: "03/12/2026 12:16:46", status: "revisar", evidence: { label: "Data de emissão", top: 5, left: 62.5, width: 27, height: 8 } },
+      { id: "numero", label: "Número da NFS-e", value: "", status: "nao-localizado", evidence: { label: "Número da nota", top: 5, left: 1.2, width: 15.2, height: 9.5 } },
+      { id: "competencia", label: "Competência", value: "", status: "nao-localizado", evidence: { label: "Competência", top: 5, left: 25.8, width: 18, height: 8 } },
+      { id: "emissao", label: "Data e hora da emissão", value: "", status: "nao-localizado", evidence: { label: "Data de emissão", top: 5, left: 62.5, width: 27, height: 8 } },
       { id: "vencimento", label: "Vencimento", value: "", status: "nao-localizado" },
     ],
   },
@@ -265,9 +264,9 @@ const initialGroups: Group[] = [
     title: "Prestador / fornecedor",
     icon: BadgeCheck,
     fields: [
-      { id: "prestador_nome", label: "Razão social", value: "ACS INSTALAÇÕES DE KITE PORTA PRONTA LTDA", status: "revisar", evidence: { label: "Prestador", top: 16.5, left: 1.2, width: 39.5, height: 17.5 } },
-      { id: "prestador_cnpj", label: "CNPJ", value: "62.305.937/0001-13", status: "claro", evidence: { label: "CNPJ do prestador", top: 16.5, left: 25.7, width: 15, height: 8 } },
-      { id: "simples", label: "Simples Nacional", value: "Optante — Microempresa ou Empresa de Pequeno Porte", status: "revisar", evidence: { label: "Indicação do Simples", top: 34.2, left: 1.2, width: 41, height: 7.8 } },
+      { id: "prestador_nome", label: "Razão social", value: "", status: "nao-localizado", evidence: { label: "Prestador", top: 16.5, left: 1.2, width: 39.5, height: 17.5 } },
+      { id: "prestador_cnpj", label: "CNPJ", value: "", status: "nao-localizado", evidence: { label: "CNPJ do prestador", top: 16.5, left: 25.7, width: 15, height: 8 } },
+      { id: "simples", label: "Simples Nacional", value: "", status: "nao-localizado", evidence: { label: "Indicação do Simples", top: 34.2, left: 1.2, width: 41, height: 7.8 } },
     ],
   },
   {
@@ -275,9 +274,9 @@ const initialGroups: Group[] = [
     title: "Tomador / adquirente",
     icon: FileText,
     fields: [
-      { id: "tomador_nome", label: "Razão social", value: "PLANO CAPITAL EMPREENDIMENTOS IMOBILIÁRIOS LTDA", status: "revisar", evidence: { label: "Tomador", top: 42, left: 1.2, width: 41, height: 17 } },
-      { id: "tomador_cnpj", label: "CNPJ", value: "52.903.906/0001-01", status: "revisar", evidence: { label: "CNPJ do tomador", top: 42, left: 1.2, width: 40, height: 8 } },
-      { id: "tomador_endereco", label: "Endereço", value: "GERIVATIBA, 207, CJ 172, BUTANTÃ", status: "revisar", evidence: { label: "Endereço do tomador", top: 50, left: 1.2, width: 40, height: 8 } },
+      { id: "tomador_nome", label: "Razão social", value: "", status: "nao-localizado", evidence: { label: "Tomador", top: 42, left: 1.2, width: 41, height: 17 } },
+      { id: "tomador_cnpj", label: "CNPJ", value: "", status: "nao-localizado", evidence: { label: "CNPJ do tomador", top: 42, left: 1.2, width: 40, height: 8 } },
+      { id: "tomador_endereco", label: "Endereço", value: "", status: "nao-localizado", evidence: { label: "Endereço do tomador", top: 50, left: 1.2, width: 40, height: 8 } },
     ],
   },
   {
@@ -285,9 +284,9 @@ const initialGroups: Group[] = [
     title: "Serviço prestado",
     icon: ScanLine,
     fields: [
-      { id: "codigo", label: "Código de tributação nacional", value: "07.02.02", status: "revisar", evidence: { label: "Código do serviço", top: 60, left: 25.8, width: 22, height: 7 } },
+      { id: "codigo", label: "Código de tributação nacional", value: "", status: "nao-localizado", evidence: { label: "Código do serviço", top: 60, left: 25.8, width: 22, height: 7 } },
       { id: "local_prestacao", label: "Local da prestação", value: "", status: "nao-localizado" },
-      { id: "descricao", label: "Descrição do serviço", value: "Execução, por empreitada ou subempreitada, de obras de construção civil, hidráulica ou elétrica e outras semelhantes. Revisão de pavimentos e instalação de portas internas e externas.", status: "revisar", multiline: true, evidence: { label: "Descrição do serviço", top: 59, left: 1.2, width: 97, height: 17 } },
+      { id: "descricao", label: "Descrição do serviço", value: "", status: "nao-localizado", multiline: true, evidence: { label: "Descrição do serviço", top: 59, left: 1.2, width: 97, height: 17 } },
     ],
   },
   {
@@ -305,10 +304,10 @@ const initialGroups: Group[] = [
     title: "Valores e tributos destacados",
     icon: FileText,
     fields: [
-      { id: "valor_operacao", label: "Valor da operação / serviço", value: "R$ 5.840,00", status: "claro", evidence: { label: "Valor da operação", top: 79.5, left: 25.8, width: 23, height: 8 } },
-      { id: "valor_total", label: "Valor líquido da NFS-e", value: "R$ 5.840,00", status: "claro", evidence: { label: "Valor líquido da NFS-e", top: 79.5, left: 1.2, width: 23, height: 8 } },
-      { id: "retencoes", label: "Retenções destacadas", value: "Não identificadas com segurança no print", status: "nao-localizado", evidence: { label: "Informações tributárias", top: 66, left: 1.2, width: 97, height: 12 } },
-      { id: "info_tributos", label: "Informações complementares de tributos", value: "Totais aproximados dos tributos conforme Lei nº 12.741/2012", status: "revisar", multiline: true, evidence: { label: "Informações complementares", top: 93.5, left: 1.2, width: 97, height: 6 } },
+      { id: "valor_operacao", label: "Valor da operação / serviço", value: "", status: "nao-localizado", evidence: { label: "Valor da operação", top: 79.5, left: 25.8, width: 23, height: 8 } },
+      { id: "valor_total", label: "Valor líquido da NFS-e", value: "", status: "nao-localizado", evidence: { label: "Valor líquido da NFS-e", top: 79.5, left: 1.2, width: 23, height: 8 } },
+      { id: "retencoes", label: "Retenções destacadas", value: "", status: "nao-localizado", evidence: { label: "Informações tributárias", top: 66, left: 1.2, width: 97, height: 12 } },
+      { id: "info_tributos", label: "Informações complementares de tributos", value: "", status: "nao-localizado", multiline: true, evidence: { label: "Informações complementares", top: 93.5, left: 1.2, width: 97, height: 6 } },
     ],
   },
 ];
@@ -325,15 +324,14 @@ function municipalityName(location: string) {
   return location.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().split(/\s*[-/]\s*/)[0].replace(/[^A-Z0-9]+/g, " ").trim();
 }
 
-export default function Home() {
-  const auth = useAuth();
+export default function Home({ nome, sair }: { nome: string; sair: () => Promise<void> }) {
   const [groups, setGroups] = useState(initialGroups);
   const [activeEvidence, setActiveEvidence] = useState<Field["evidence"] | null>(null);
   const [zoom, setZoom] = useState(1);
   const [documentSrc, setDocumentSrc] = useState(EXAMPLE_IMAGE);
   const [pageSources, setPageSources] = useState<string[]>([EXAMPLE_IMAGE]);
   const [viewerPage, setViewerPage] = useState(0);
-  const [fileName, setFileName] = useState("nfse-exemplo.png");
+  const [fileName, setFileName] = useState("nfse-exemplo.svg");
   const [pasteMessage, setPasteMessage] = useState("Clique aqui e pressione Ctrl+V para colar uma imagem.");
   const [customFile, setCustomFile] = useState(false);
   const [showTaxes, setShowTaxes] = useState(true);
@@ -508,7 +506,7 @@ export default function Home() {
     setDocumentSrc(EXAMPLE_IMAGE);
     setPageSources([EXAMPLE_IMAGE]);
     setViewerPage(0);
-    setFileName("nfse-exemplo.png");
+    setFileName("nfse-exemplo.svg");
     setCustomFile(false);
     setPasteMessage("Clique aqui e pressione Ctrl+V para colar uma imagem.");
     setGroups(initialGroups);
@@ -531,9 +529,9 @@ export default function Home() {
   const isSaoPauloMunicipality = serviceMunicipality === "SAO PAULO";
   const worksiteNotRequired = Boolean(serviceLocation) && !isSaoPauloMunicipality;
   const missingWorkFields = isSaoPauloMunicipality ? ["cno", "inscricao_obra", "endereco_obra"].filter((id) => !fieldValue(id)) : [];
-  const userLabel = auth.user?.nome || auth.user?.username || auth.user?.name || auth.user?.email || "Controladoria";
+  const userLabel = nome || "Controladoria";
   const avatarInitials = userLabel.split(/\s+/).slice(0, 2).map((part) => part[0] ?? "").join("").toUpperCase();
-  const returnToVilaEma = () => window.location.replace("/controle-materiais/");
+  const returnToVilaEma = sair;
 
   return (
     <div className="app-shell" onPaste={handlePaste}>
@@ -578,7 +576,7 @@ export default function Home() {
             <div className="viewer-wrap">
               <div className="viewer-canvas">
                 <div className="image-stage" style={{ transform: `scale(${zoom})` }}>
-                  <img className="invoice-image" src={documentSrc} alt="Print de demonstração de uma NFS-e com campos marcados em vermelho" />
+                  <img className="invoice-image" src={documentSrc} alt="Documento selecionado para a conferência da NFS-e" />
                   {activeEvidence && <div className="evidence-highlight" style={{ top: `${activeEvidence.top}%`, left: `${activeEvidence.left}%`, width: `${activeEvidence.width}%`, height: `${activeEvidence.height}%` }}><span>{activeEvidence.label}</span></div>}
                 </div>
                 {ocrState === "loading" && <div className="custom-image-disclaimer"><Info size={14} /> Processando a imagem neste navegador…</div>}
