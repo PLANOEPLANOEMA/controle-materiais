@@ -1,0 +1,38 @@
+name: Conferir e preparar o instalador 1.0.28 para o site
+on:
+  push:
+    branches: [preparar-instalador-28]
+permissions: {}
+jobs:
+  preparar:
+    if: github.repository == 'PLANOEPLANOEMA/controle-materiais'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Recuperar a compilação autenticada e conferir o instalador
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh run view 50531244711 -R "$GITHUB_REPOSITORY" --json headSha --jq .headSha)" = '49b870284ffb50692998ff48daf81584f300c122'
+          gh run download 50531244711 -R "$GITHUB_REPOSITORY" -n PlanoEPlano-Android-1.0.28
+          echo '134d854be0e600cc7ad8449828f78203e3725655db2b524ae29fc82b92e7dc8d  PlanoEPlano-1.0.28.apk' | sha256sum -c -
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose PlanoEPlano-1.0.28.apk
+          test "$(git hash-object PlanoEPlano-1.0.28.apk)" = 'c50f4f2dc54c8f3a5d4a2d90eb2ab4c722d2f5f2'
+      - name: Guardar somente o objeto do APK verificado, sem mover a versão do site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' > "$RUNNER_TEMP/apk.json"
+          import base64, json, pathlib
+          b=pathlib.Path('PlanoEPlano-1.0.28.apk').read_bytes()
+          print(json.dumps({'encoding':'base64','content':base64.b64encode(b).decode('ascii')}))
+          PY
+          sha="$(gh api --method POST "repos/$GITHUB_REPOSITORY/git/blobs" --input "$RUNNER_TEMP/apk.json" --jq .sha)"
+          test "$sha" = 'c50f4f2dc54c8f3a5d4a2d90eb2ab4c722d2f5f2'
+          echo "APK verificado $sha"
+
