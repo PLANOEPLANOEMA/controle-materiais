@@ -14,7 +14,13 @@ function refObra(tipo,id) {
   return doc(db,'obras',s.obra,tipo,id);
 }
 
+function exigirEditorRomaneios() {
+  const s=atual();
+  if(!s?.obra || s.area!=='obra' || s.supervisao || !['admin','almoxarife'].includes(s.role))throw Error('Romaneios em modo de consulta.');
+  return s;
+}
 export async function modeloRomaneios() {
+  exigirEditorRomaneios();
   const s = await getDocFromServer(refObra('modelos','romaneios'));
   return s.exists() ? s.data().registros : null;
 }
@@ -31,8 +37,7 @@ const REF_EQUIPAMENTOS_LOCACAO = () => refObra( "controle", "equipamentos_locaca
 
 // ── EMPRÉSTIMOS ──
 export async function salvarNaNuvem(registros) {
-  const sessao=atual();
-  if(!sessao?.obra||!['admin','almoxarife'].includes(sessao.role))throw Error();
+  const sessao=exigirEditorRomaneios();
   const lista = Array.isArray(registros) ? registros : [];
   const prontas = await Promise.all(lista.map(async (registro) => {
     const foto = registro?.fotoRomaneio;
@@ -44,16 +49,18 @@ export async function salvarNaNuvem(registros) {
   if(atual()!==sessao)throw Error();
   await setDoc(REF_EMPRESTIMOS(), { registros: prontas, updatedAt: Date.now() }, { merge: true });
   try{await window.gestaoObras.atualizarRegistros(sessao)}
-  catch{if(atual()===sessao)window.app?.mostrarAlerta?.('Romaneio salvo. Atualize o Painel Geral para sincronizar a consulta da Engenharia.','warning')}
+  catch{if(atual()===sessao)window.app?.mostrarAlerta?.('Romaneio salvo. Atualize o Painel Geral para sincronizar a consulta da Engenharia e da Supervisão.','warning')}
   return prontas;
 }
 
 export async function carregarDaNuvem() {
+  exigirEditorRomaneios();
   const snap = await getDoc(REF_EMPRESTIMOS());
   return snap.exists() ? (snap.data().registros ?? null) : null;
 }
 
 export function escutarMudancas(callback) {
+  exigirEditorRomaneios();
   return onSnapshot(REF_EMPRESTIMOS(), (snap) => {
     if (!snap.exists()) return;
     callback(snap.data().registros ?? []);
@@ -65,6 +72,7 @@ async function salvarFotoNoFirestore(foto, materialId) {
   const id = String(materialId || 'sem-id');
   const idSeguro = id.replace(/[^a-zA-Z0-9_-]/g, '_') || 'sem-id';
   const fotoDocId = `foto_${idSeguro}`;
+  if(fotoDocId.startsWith("foto_romaneio_"))exigirEditorRomaneios();
   // Um documento na coleção existente `controle` evita Storage pago e o limite
   // de 1 MiB do documento principal. A interface limita cada foto a 350 KB.
   await setDoc(refObra( "controle", fotoDocId), {
@@ -477,6 +485,7 @@ export async function excluirImagemAnexoDaNuvem(imagem) {
   if (typeof imagem !== 'string' || !imagem.startsWith('controle-photo:')) return;
   const id = imagem.slice('controle-photo:'.length);
   if (!id) return;
+  if(id.startsWith("foto_romaneio_"))exigirEditorRomaneios();
   await deleteDoc(refObra( "controle", id));
 }
 

@@ -72,7 +72,7 @@
  ['menu','Mais','M4 6h16M4 12h16M4 18h16']];
  destino.replaceChildren();
  for(const [id,nome,icone] of opcoes){
-   if(id==='registros'&&sessao.role!=='engenharia'&&!auth.pode('ver_romaneios'))continue;
+   if(id==='registros'&&sessao.role!=='engenharia'&&!sessao.supervisao&&!auth.pode('ver_romaneios'))continue;
    const alvo=document.querySelector(`.mobile-nav-button[data-section="${id}"]`)||document.querySelector(`nav button[data-section="${id}"]`);
    if(id!=='menu'&&(!alvo||alvo.style.display==='none'))continue;
    const b=document.createElement('button');b.dataset.tela=id;
