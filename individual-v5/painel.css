@@ -50,3 +50,9 @@ dialog{width:min(485px,94%);padding:0;border:0;border-radius:19px;color:inherit;
 .relatorio h2{font-size:17px;margin:0 0 4px}.relatorio small{color:#385a7b}
 .relatorio button{min-height:44px}.relatorio button:disabled{opacity:.7}
 @media(max-width:560px){.relatorio button{width:100%;justify-content:center}}
+
+button.perigo{color:#a91d39;background:#fff6f7;border-color:#edc5cd}
+button.confirmar-perigo{color:#fff;background:#ab1b37;border-color:#ab1b37}
+button.perigo:hover,button.confirmar-perigo:hover{color:white;background:#95132c}
+.linha.pessoa .acoes{flex-wrap:wrap;gap:6px}.linha.pessoa .acoes button{min-height:40px}
+dialog .linha .flex{overflow-wrap:anywhere;min-width:0}dialog .linha{flex-wrap:wrap}

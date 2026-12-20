@@ -1,4 +1,4 @@
-import { app, atual } from "./acesso.js";
+import { app, atual } from "./acesso.js?v=30";
 
 import {
   serverTimestamp, getDocFromServer, getFirestore, doc, setDoc, getDoc, onSnapshot, deleteDoc, runTransaction
@@ -31,6 +31,8 @@ const REF_EQUIPAMENTOS_LOCACAO = () => refObra( "controle", "equipamentos_locaca
 
 // ── EMPRÉSTIMOS ──
 export async function salvarNaNuvem(registros) {
+  const sessao=atual();
+  if(!sessao?.obra||!['admin','almoxarife'].includes(sessao.role))throw Error();
   const lista = Array.isArray(registros) ? registros : [];
   const prontas = await Promise.all(lista.map(async (registro) => {
     const foto = registro?.fotoRomaneio;
@@ -39,7 +41,10 @@ export async function salvarNaNuvem(registros) {
       : foto || null;
     return { ...registro, fotoRomaneio: referencia };
   }));
+  if(atual()!==sessao)throw Error();
   await setDoc(REF_EMPRESTIMOS(), { registros: prontas, updatedAt: Date.now() }, { merge: true });
+  try{await window.gestaoObras.atualizarRegistros(sessao)}
+  catch{if(atual()===sessao)window.app?.mostrarAlerta?.('Romaneio salvo. Atualize o Painel Geral para sincronizar a consulta da Engenharia.','warning')}
   return prontas;
 }
 

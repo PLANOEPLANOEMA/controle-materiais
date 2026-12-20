@@ -7,6 +7,7 @@ const ativo=p=>p.ativo&&!p.pendente;
 const contaObra=(dados,o)=>dados.usuarios.filter(p=>!p.geral&&Object.hasOwn(p.obras||{},o.id));
 const filtrar=(txt,q)=>txt.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase().includes(q.normalize('NFD').replace(/\p{Diacritic}/gu,'').trim().toLowerCase());
 const icones={
+ lixeira:'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7',
  pdf:'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4',
  contrato:'M5 3h10l4 4v14H5zM14 3v6h5M8 13h8M8 17h5',
  folha:'M5 2h14v20l-3-2-4 2-4-2-3 2zM8 7h8M8 11h8M8 15h4',
@@ -23,7 +24,7 @@ const icones={
  voltar:'M20 12H4l6-6m-6 6 6 6',atualizar:'M5 6a9 9 0 1 1-1 11M4 2v6h6',
  x:'M6 6l12 12M18 6 6 18',ok:'M4 12l5 5L20 6'};
 const i=k=>`<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.85" aria-hidden="true"><path d="${icones[k]}"/></svg>`;
-const eventos={supervisao:'Abriu a supervisão',aprovada:'Autorizou o acesso',recusada:'Recusou o acesso',entrada:'Entrou na obra',painel:'Abriu o painel',estorno:'Estornou uma baixa',pedido:'Solicitou estorno','novo-usuario':'Criou autorização','editar-usuario':'Alterou acesso','novo-obra':'Cadastrou obra','editar-obra':'Atualizou obra',estoque:'Registrou retirada',negado:'Acesso recusado'};
+const eventos={'excluir-obra':'Excluiu a obra','restaurar-obra':'Restaurou a obra','excluir-usuario':'Excluiu o usuário','restaurar-usuario':'Restaurou o usuário','excluir-reserva':'Excluiu o pré-cadastro','restaurar-reserva':'Restaurou o pré-cadastro',supervisao:'Abriu a supervisão',aprovada:'Autorizou o acesso',recusada:'Recusou o acesso',entrada:'Entrou na obra',painel:'Abriu o painel',estorno:'Estornou uma baixa',pedido:'Solicitou estorno','novo-usuario':'Criou autorização','editar-usuario':'Alterou acesso','novo-obra':'Cadastrou obra','editar-obra':'Atualizou obra',estoque:'Registrou retirada',negado:'Acesso recusado'};
 const abas={inicio:'Visão geral',obras:'Obras',pessoas:'Usuários',pedidos:'Solicitações',historico:'Auditoria'};
 const bot=(acao,t,icone,id='',c='')=>`<button type="button" aria-label="${esc(t)}" data-a="${acao}" data-id="${esc(id)}" class="${c}">${icone?i(icone):''}${esc(t)}</button>`;
 const vazio=t=>`<div class="vazio">${esc(t)}</div>`;
@@ -32,7 +33,7 @@ const data=t=>new Date(t).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',
 function abrir(api){
  const box=document.createElement('div');box.id='area-geral';document.body.append(box);
  const r=box.attachShadow({mode:'open'}),$=s=>r.querySelector(s),u=api.u;
- const estilo=window.estiloGeral?`<style>${window.estiloGeral}</style>`:'<link rel="stylesheet" href="./individual-v5/painel.css?v=29">';
+ const estilo=window.estiloGeral?`<style>${window.estiloGeral}</style>`:'<link rel="stylesheet" href="./individual-v5/painel.css?v=30">';
  let dados={obras:[],usuarios:[],eventos:[]},aba='inicio',selecionada='',termo='',obraFiltro='',espera=false,geracao=0;
  const supervisao=u.role==='supervisor'&&!u.geral;
  const ehSupervisor=p=>Object.values(p?.obras||{}).includes('supervisor');
@@ -40,7 +41,10 @@ function abrir(api){
  const rotuloObra=o=>esc(o.codigo?o.nome+' · '+o.codigo:o.nome);
  const usuario=id=>dados.usuarios.find(p=>p.id===id);
  const nome=id=>usuario(id)?.nome||(u.uid===id?u.nome:'Conta da equipe');
- const tituloObra=id=>pegar(id)?.nome||'Geral';
+ const tituloObra=id=>pegar(id)?.nome||(dados.lixeira||[]).find(x=>x.tipo==='obra'&&x.id===id)?.nome||(id?'Obra indisponível':'Geral');
+ const gerencia=()=>u.geral&&u.role==='geral'&&!!api.lixeira&&!api.demo&&!api.retrato;
+ const removidos=()=>(dados.lixeira||[]).filter(p=>aba==='obras'?p.tipo==='obra':p.tipo!=='obra');
+ const atalhos=()=>gerencia()&&['obras','pessoas'].includes(aba)?bot('lixeira','Lixeira ('+removidos().length+')','lixeira','','simples'):'';
  const chip=p=>`<span class="tag ${!p.ativo?'inativo':p.pendente?'pendente':''}">${!p.ativo?'Inativo':p.pendente?'Pendente':'Ativo'}</span>`;
  const iniciais=s=>esc(String(s).trim().split(/\s+/).slice(0,2).map(n=>n[0]).join('').toUpperCase());
  const grade=(cards)=>`<div class="kpis">${cards.map(([name,v,icon])=>`<article><span class="ico">${i(icon)}</span><div><small>${name}</small><strong>${fmt(v)}</strong></div></article>`).join('')}</div>`;
@@ -60,11 +64,11 @@ function abrir(api){
  function listaPessoas(ps){
   return ps.length?ps.map(p=>{
     const locais=p.geral?'Todas as obras · Administrador Geral':Object.entries(p.obras||{}).map(([k,c])=>`${esc(tituloObra(k))} · ${esc(cargos[c])}`).join('<br>');
-    return `<div class="linha pessoa"><span class="avatar">${iniciais(p.nome)}</span><div class="pessoa-id"><b>${esc(p.nome)}</b><small>${esc(p.email||'Titular')}</small></div><div class="perfis">${locais}</div>${chip(p)}<div class="acoes">${api.demo&&p.ativo&&ehSupervisor(p)?p.pendente?bot('simularSupervisor','Simular pedido','pedidos',p.id):bot('verSupervisor','Ver painel','inicio',p.id):''}${p.geral?'<small>Protegido</small>':bot('editarPessoa','Editar','editar',p.id)}</div></div>`;
+    return `<div class="linha pessoa"><span class="avatar">${iniciais(p.nome)}</span><div class="pessoa-id"><b>${esc(p.nome)}</b><small>${esc(p.email||'Titular')}</small></div><div class="perfis">${locais}</div>${chip(p)}<div class="acoes">${api.demo&&p.ativo&&ehSupervisor(p)?p.pendente?bot('simularSupervisor','Simular pedido','pedidos',p.id):bot('verSupervisor','Ver painel','inicio',p.id):''}${p.geral?'<small>Protegido</small>':bot('editarPessoa','Editar','editar',p.id)}${gerencia()&&!p.geral&&p.id!==u.uid?bot('excluirPessoa','Excluir','lixeira',p.id,'perigo'):''}</div></div>`;
   }).join(''):vazio('Nenhum usuário para exibir.');
  }
  function log(es){
-  return es.length?es.map(e=>`<div class="linha"><span class="ico">${i(e.evento==='entrada'?'pessoas':e.evento==='estoque'?'caixa':'historico')}</span><div class="flex"><b>${esc(eventos[e.evento]||'Evento registrado')}</b><small>${esc(nome(e.uid))} · ${esc(tituloObra(e.obra))} · ${esc(e.origem)}</small></div><small>${esc(data(e.quando))}</small></div>`).join(''):vazio('Nenhum evento neste recorte.');
+  return es.length?es.map(e=>`<div class="linha"><span class="ico">${i(e.evento==='entrada'?'pessoas':e.evento==='estoque'?'caixa':'historico')}</span><div class="flex"><b>${esc(eventos[e.evento]||'Evento registrado')}${e.evento?.endsWith('-usuario')&&e.alvo?' · '+esc(usuario(e.alvo)?.nome||(dados.lixeira||[]).find(x=>x.id===e.alvo)?.nome||'Conta da equipe'):''}</b><small>${esc(nome(e.uid))} · ${esc(tituloObra(e.obra))} · ${esc(e.origem)}</small></div><small>${esc(data(e.quando))}</small></div>`).join(''):vazio('Nenhum evento neste recorte.');
  }
  function resultados(){
   if(aba==='obras')return cards(dados.obras.filter(o=>filtrar([o.nome,o.codigo,o.endereco,o.responsavel].join(' '),termo)));
@@ -75,13 +79,13 @@ function abrir(api){
    if(!o?.ativo||!(u.geral||supervisao)||api.demo||api.retrato)return '';
    if(o.pendenteResumo&&u.geral)return '<div class="nota">Dados operacionais indisponíveis. Atualize para tentar novamente.</div>';
    if(o.pendenteResumo)return '<div class="nota">O relatório ficará disponível após a primeira atualização da gerência.</div>';
-   return `<div class="tit relatorio"><div><h2>Relatório da obra</h2><small>Gráficos, alertas e listas completas · ${o.horaResumo?'Resumo de '+dia(o.horaResumo):'Dados do painel'}</small></div>${bot('pdf','Baixar relatório PDF','pdf',o.id,'forte')}</div>${o.syncFalhou?'<div class="nota">Não foi possível atualizar a supervisão. Tente atualizar o painel.</div>':''}`;
+   return `<div class="tit relatorio"><div><h2>Relatório da obra</h2><small>Pesquise por área ou baixe o resumo · ${o.horaResumo?'Resumo de '+dia(o.horaResumo):'Dados do painel'}</small></div><div class="acoes">${bot('consulta','Consultar relatório','busca',o.id,'forte')}${bot('resumo','PDF de 1 página','pdf',o.id)}${bot('pptx','PowerPoint','folha',o.id)}</div></div>${o.syncFalhou?'<div class="nota">Não foi possível atualizar a supervisão. Tente atualizar o painel.</div>':''}`;
  }
  function detalhe(o){
     const [m,v,eq,en,rom]=metricas(o);
     const ps=contaObra(dados,o);
     const abasDados=[['Materiais',m],['Movimentações',v],['Entregas',en],['Equipamentos',eq],['Romaneios',rom]];
-    return `${bot('obras','Todas as obras','voltar','','link')}<div class="cab"><div><small>${esc(o.codigo)} · ${o.ativo?'Ativa':'Pausada'}</small><h1>${esc(o.nome)}</h1><p>${esc(o.endereco||'Sem endereço')} · ${esc(o.responsavel||'Sem responsável')}</p></div><div class="acoes">${bot('editarObra','Editar','editar',o.id)}${o.ativo?bot('entrar',api.demo?'Simular app':'Abrir controles','prox',o.id,'forte'):''}</div></div>
+    return `${bot('obras','Todas as obras','voltar','','link')}<div class="cab"><div><small>${esc(o.codigo)} · ${o.ativo?'Ativa':'Pausada'}</small><h1>${esc(o.nome)}</h1><p>${esc(o.endereco||'Sem endereço')} · ${esc(o.responsavel||'Sem responsável')}</p></div><div class="acoes">${bot('editarObra','Editar','editar',o.id)}${gerencia()?bot('excluirObra','Excluir obra','lixeira',o.id,'perigo'):''}${o.ativo?bot('entrar',api.demo?'Simular app':'Abrir controles','prox',o.id,'forte'):''}</div></div>
     ${relatorio(o)}${o.ativo?resumoModulos()+grade(abasDados.slice(0,4).map(([n,k],j)=>[n,k,['caixa','move','historico','obras'][j]])):vazio('Acesso pausado. Edite a obra para reativá-la.')}
     <div class="dividir"><div class="bloco"><div class="tit"><h2>Equipe da obra</h2>${bot('novaPessoa','Vincular','plus',o.id,'link')}</div>${listaPessoas(ps)}</div>
     <div class="bloco"><h2>Atividade da obra</h2>${log(dados.eventos.filter(e=>e.obra===o.id).slice(0,5))}</div></div>
@@ -241,8 +245,9 @@ function abrir(api){
  function resumoSupervisor(){
    const os=dados.obras.filter(o=>o.ativo),o=os.find(x=>x.id===selecionada);
    const voltar=api.demo?bot('voltarGeral','Voltar à administração','voltar','','link'):'';
+   if(api.produto&&!o)return `<div class="cab"><div><h1>Escolha uma obra</h1><p>Controle de Materiais · Somente consulta</p></div></div>${cards(os)}`;
    const titulo=api.retrato?'Consulta do backup':o?o.nome:'Minhas obras';
-   return `${o?bot('obras','Minhas obras','voltar','','link'):''}${voltar}<div class="cab"><div><h1>${esc(titulo)}</h1><p>${esc(api.retrato||u.nome+' · Somente consulta das obras autorizadas')}</p></div><span class="tag">${api.retrato?'Arquivo local':'Supervisor'}</span></div>
+   return `${o?bot('obras',api.produto?'Trocar obra':'Minhas obras','voltar','','link'):''}${voltar}<div class="cab"><div><h1>${esc(titulo)}</h1><p>${esc(api.retrato||u.nome+' · Somente consulta das obras autorizadas')}</p></div><span class="tag">${api.retrato?'Arquivo local':'Supervisor'}</span></div>
     ${relatorio(o)}${resumoModulos()}${o?'':`<div class="tit"><h2>Obras sob sua supervisão</h2></div>${cards(os.filter(x=>!recorte||x.id===recorte))}`}`;
  }
 
@@ -251,7 +256,7 @@ function abrir(api){
   if(!u.geral)return `<div class="cab"><div><h1>Escolha uma obra</h1><p>Você só verá as obras liberadas para sua conta.</p></div></div>${cards(dados.obras.filter(o=>o.ativo))}`;
   if(selecionada&&pegar(selecionada))return detalhe(pegar(selecionada));
   if(aba==='pedidos')return solicitacoes();
-  if(aba!=='inicio')return `<div class="cab"><h1>${abas[aba]}</h1>${aba==='historico'?'<small>Até 100 eventos · horário de Brasília</small>':aba==='obras'?bot('novaObra','Nova obra','plus','','forte'):`<div class="acoes">${bot('novoSupervisor','Novo supervisor','obras')}${bot('novaPessoa','Novo usuário','plus','','forte')}</div>`}</div>${filtro()}<div id="resultados" class="${aba==='obras'?'':'bloco'}">${resultados()}</div>`;
+  if(aba!=='inicio')return `<div class="cab"><h1>${abas[aba]}</h1>${atalhos()}${aba==='historico'?'<small>Até 100 eventos · horário de Brasília</small>':aba==='obras'?bot('novaObra','Nova obra','plus','','forte'):`<div class="acoes">${bot('novoSupervisor','Novo supervisor','obras')}${bot('novaPessoa','Novo usuário','plus','','forte')}</div>`}</div>${filtro()}<div id="resultados" class="${aba==='obras'?'':'bloco'}">${resultados()}</div>`;
   const os=listaAtiva(),max=Math.max(1,...os.map(o=>metricas(o)[1]));
   return `<div class="cab"><div><h1>Visão geral</h1><p>${api.demo?'Selecione uma obra para simular o app. Os dados voltam ao início ao recarregar.':'Operação consolidada das obras ativas'}</p></div><div class="acoes">${api.demo?bot('verSupervisor','Visão do supervisor','obras'):''}${bot('novaObra','Nova obra','plus','','forte')}</div></div>
   <div id="pendentes">${avisoPendentes()}</div>
@@ -262,7 +267,7 @@ function abrir(api){
  function desenhar(){
   r.innerHTML=estilo+`<div class="shell"><aside><div class="marca"><img src="${esc(api.logo||'./logo.png')}" alt="Plano &amp; Plano"><div>Controle de<br>Materiais</div></div><div class="links">${Object.entries(abas).filter(([id])=>u.geral||id==='obras').map(([id,n])=>bot(id,n,id,'',((selecionada?'obras':aba)===id?'ligado':''))).join('')}</div>
   <div class="assinatura">Criação e desenvolvimento<br><b>Gustavo Mingas</b></div></aside>
-  <div class="corpo"><div class="topo"><div class="pessoa-id"><b>${u.geral?'Administração geral':api.retrato?'Arquivo de consulta':supervisao?'Painel de supervisão':'Minhas obras'}</b>${api.demo?'<small class="local">Demonstração · dados fictícios</small>':''}</div><div class="flex"></div>${api.retrato?'':bot('atualizar','Atualizar','atualizar','','simples')}<span class="avatar">${iniciais(u.nome)}</span><div class="conta"><b>${esc(u.nome)}</b><small>${u.geral?'Administrador Geral':api.retrato?'Somente leitura':supervisao?'Supervisor':'Equipe'}</small></div>${api.demo?'':bot('sair','Sair','sair','','simples')}</div>
+  <div class="corpo"><div class="topo"><div class="pessoa-id"><b>${u.geral?'Administração geral':api.produto?'Controle de Materiais':api.retrato?'Arquivo de consulta':supervisao?'Painel de supervisão':'Minhas obras'}</b>${api.demo?'<small class="local">Demonstração · dados fictícios</small>':''}</div><div class="flex"></div>${api.retrato?'':bot('atualizar','Atualizar','atualizar','','simples')}<span class="avatar">${iniciais(u.nome)}</span><div class="conta"><b>${esc(u.nome)}</b><small>${u.geral?'Administrador Geral':api.retrato?'Somente leitura':supervisao?'Supervisor':'Equipe'}</small></div>${api.demo?'':bot('sair','Sair','sair','','simples')}</div>
   <div class="pagina">${tela()}</div></div></div><dialog></dialog><div id="notice" role="status"></div>`;
   contador();
   ativarConsultas();
@@ -287,6 +292,44 @@ function abrir(api){
     desenhar()}
    catch{dados={obras:[],usuarios:[],eventos:[]};selecionada='';recorte='';modulo='';
      r.innerHTML=estilo+`<div class="pagina"><div class="bloco"><h2>Consulta indisponível</h2><p>Confira a conexão e tente novamente. Nenhum total foi calculado.</p><div class="acoes">${bot('atualizar','Tentar de novo','atualizar')}${api.demo||api.retrato?'':bot('sair','Sair','sair')}</div></div></div>`}
+ }
+ function verLixeira(){
+   if(!gerencia())return;
+   const d=$('dialog'),itens=removidos();
+   d.innerHTML=`<form method="dialog"><div class="tit"><h2>Lixeira de ${aba==='obras'?'obras':'usuários'}</h2>${bot('cancelar','Fechar','x')}</div>
+   <p>Ao restaurar, o cadastro volta inativo. Use Editar para revisar e liberar o acesso.</p>
+   ${itens.map((p,j)=>`<div class="linha"><div class="flex"><b>${esc(p.nome)}</b><small>${esc(p.codigo||p.email)}${p.tipo==='reserva'?' · Pré-cadastro':''}</small><small>${p.quando?dia(p.quando):''}</small></div>${bot('restaurar','Restaurar','voltar',String(j))}</div>`).join('')||vazio('A lixeira está vazia.')}</form>`;
+   d.showModal();
+ }
+ function confirmarMovimento(tipo,item,volta=false){
+   if(!gerencia()||!item||item.geral||item.id===u.uid)return;
+   const d=$('dialog'),obj=tipo==='obra'?'obra':tipo==='reserva'?'pré-cadastro':'usuário';
+   const acao=(volta?'Restaurar ':'Excluir ')+obj;
+   const efeito=volta?'O cadastro voltará inativo. Use Editar para reativá-lo depois da revisão.':
+     tipo==='obra'?'Todos perderão o acesso a esta obra. Os dados e vínculos ficarão preservados na lixeira.':
+     tipo==='reserva'?'O pré-cadastro deixará de liberar a aprovação. Você poderá restaurá-lo na lixeira.':
+     'Esta pessoa perderá o acesso a todas as obras. A conta de autenticação e o histórico serão preservados.';
+   if(d.open)d.close();
+   d.innerHTML=`<form><h2>${acao}?</h2><strong>${esc(item.nome)}</strong><small>${esc(item.codigo||item.email)}</small>
+   <p>${efeito}</p><label>Sua senha de Administrador Geral<input name="senha" type="password" required autocomplete="current-password"></label>
+   <output role="alert"></output><div class="acoes">${bot('cancelar','Cancelar')}<button type="submit" class="${volta?'forte':'confirmar-perigo'}">${acao}</button></div></form>`;
+   const form=d.querySelector('form'),campo=form.elements.senha;
+   d.oncancel=e=>{if(espera)e.preventDefault()};
+   d.addEventListener('close',()=>{campo.value='';d.oncancel=null},{once:true});
+   form.onsubmit=async e=>{
+     e.preventDefault();if(espera||!d.open||!gerencia()||!campo.value)return;
+     espera=true;
+     const senha=campo.value;campo.value='';
+     const enviar=form.querySelector('button[type=submit]');enviar.disabled=true;
+     try{
+       await api.lixeira(tipo,{id:item.id,rev:item.rev||0},volta,senha);
+       d.close();selecionada='';termo='';modulo='';obraFiltro='';recorte='';aba=tipo==='obra'?'obras':'pessoas';
+       await carregar();
+       if($('#notice'))mensagem(volta?'Cadastro restaurado como inativo.':'Cadastro movido para a lixeira.');
+     }catch{form.querySelector('output').textContent='Não foi possível confirmar. Confira a senha ou atualize o painel.';campo.focus()}
+     finally{espera=false;enviar.disabled=false}
+   };
+   d.showModal();campo.focus();
  }
  function editar(tipo,item={},pre=''){
   const o=tipo==='obra',criar=!item.id,d=$('dialog');
@@ -316,6 +359,7 @@ function abrir(api){
       if(!/^[A-Z][A-Z0-9-]{1,43}$/.test(x.codigo)||['CONSTRUCTOR','PROTOTYPE'].includes(x.codigo)||criar&&dados.obras.some(b=>b.codigo===x.codigo))return aviso.textContent='Use um código único, começando por letra.';
     }else{
       x.pendente=criar||item.pendente;x.email=v('email').toLowerCase();x.obras=Object.fromEntries(dados.obras.map(o=>[o.id,sup?(form.elements.namedItem('obra-'+o.id)?.checked?'supervisor':''):v('obra-'+o.id)]).filter(([,p])=>p));
+      for(const [k,vinc] of Object.entries(map))if(dados.lixeira?.some(p=>p.tipo==='obra'&&p.id===k))x.obras[k]=vinc;
       if(!Object.keys(x.obras).length)return aviso.textContent='Selecione pelo menos uma obra e um cargo.';
       if(criar&&dados.usuarios.some(p=>p.email?.toLowerCase()===x.email))return aviso.textContent='E-mail já cadastrado. Edite o vínculo da conta.';
     }
@@ -332,16 +376,16 @@ function abrir(api){
   if(a==='cancelar')return $('dialog').close();
   if(a==='sair'){desligar?.();return api.fechar()}
   if(a==='atualizar')return carregar();
-  if(a==='pdf'){
+  if(['consulta','resumo','pptx'].includes(a)){
     if(!id||selecionada!==id||!pegar(id)?.ativo||!(u.geral||supervisao)||!api.paraRelatorio||api.demo||api.retrato)return;
     const v=geracao;
-    espera=true;b.disabled=true;b.textContent='Preparando PDF…';
+    const antes=b.innerHTML;espera=true;b.disabled=true;b.textContent='Preparando…';
     const valida=()=>box.isConnected&&geracao===v&&selecionada===id&&pegar(id)?.ativo&&window.acessoSeguro?.atual()===u;
     Promise.resolve().then(()=>api.paraRelatorio(id)).then(async o=>{
       if(!valida()||o.id!==id||o.pendenteResumo||!o.ativo)throw Error();
-      await window.RelatorioObra.baixar(o,valida);
-    }).catch(()=>{if(box.isConnected)mensagem('PDF indisponível. Atualize a obra e confira a conexão e seu vínculo.')})
-    .finally(()=>{espera=false;b.disabled=false;b.textContent='Baixar relatório PDF'});
+      if(a==='consulta')window.ConsultaObra.abrir(o,valida);else await window.RelatorioObra.baixar(o,valida,a);
+    }).catch(()=>{if(box.isConnected)mensagem('Relatório indisponível. Atualize a obra e confira a conexão e seu vínculo.')})
+    .finally(()=>{espera=false;b.disabled=false;b.innerHTML=antes});
     return;
   }
   if(a==='consultar'&&(u.geral||supervisao)&&Object.hasOwn(modulos,id)){
@@ -377,6 +421,10 @@ function abrir(api){
     if(pedido)return decidir(pedido,a==='aceitar');
     return carregar();
   }
+  if(a==='lixeira')return verLixeira();
+  if(a==='restaurar'){const p=removidos()[Number(id)];return confirmarMovimento(p?.tipo,p,true)}
+  if(a==='excluirObra')return confirmarMovimento('obra',pegar(id));
+  if(a==='excluirPessoa'){const p=usuario(id);return confirmarMovimento(p?.pendente?'reserva':'usuario',p)}
   if(a==='novaObra')return editar('obra');
   if(a==='editarObra'&&pegar(id))return editar('obra',pegar(id));
   if(a==='novoSupervisor')return editar('supervisor');

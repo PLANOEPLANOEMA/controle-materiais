@@ -100,7 +100,7 @@ function calcular(o){
  const alertas=mat.filter(m=>m.ordem<3);
  return {ref,fim,semanas,mov,mat,alertas,semData,semVinculo};
 }
-function bytes(o){
+function bytes(o,curto=false){
  const {ref,fim,semanas,mov,mat,alertas,semData,semVinculo}=calcular(o);
  const {add,rect,text,wrap,finish,marca}=pdf(),ok=k=>!o.ausentes.includes(k);
  const n=(k,v=o[k].length)=>ok(k)?qtd(v):'—';
@@ -162,8 +162,9 @@ function bytes(o){
    text(552,y+16,m.vezes?qtd(m.vezes)+(m.vezes===1?' saída':' saídas'):m.ordem===2?'Cobertura de até '+qtd(Math.ceil(m.dias))+' d':m.status,9.2,c,true,134,true);
  });
  text(34,750,'Prioridade para saldos zerados ou negativos e itens no mínimo ou abaixo dele. Sem mínimo, o alerta',9,gray);
- text(34,764,'estima até 7 dias de cobertura pelas saídas identificadas nos últimos 30 dias. Veja a lista completa a seguir.',9,gray);
+ text(34,764,'estima até 7 dias de cobertura pelas saídas identificadas nos últimos 30 dias. Consulte os detalhes no painel.',9,gray);
  text(34,783,'Contratos em alerta: '+(incertos.length&&incertos.length===o.contratos.length?'—':n('contratos',critical.length))+'   /   Sem apuração: '+n('contratos',incertos.length)+'   /   Saldos por NF em alerta: '+n('saldos',o.saldos.filter(a=>urgente(a.status)).length),9.4,navy,true);
+ if(!curto){
  let y=0;
  function start(title,section){
    header(title,section);y=158;
@@ -223,14 +224,16 @@ function bytes(o){
  start('Movimentações','Histórico');
  para('Ordem da mais recente para a mais antiga. Horários com fuso são convertidos para Brasília. Registros sem tipo permanecem sem classificação.');
  table('Registros de materiais','movimentos',[['Data',70],['Hora',45],['Material',239],['Tipo',93],['Qtd.',80,1]],mov.map(m=>[br(m.dataHora),hora(m.dataHora),m.materialNome||o.materiais[m.indice]?.nome,tipo(m.tipo),qtd(m.quantidade)]));
+ }
  return finish((i,total)=>{
    rect(34,801,527,.7,line);text(34,819,'USO INTERNO    /    '+codigo,8.5,navy,true,150);
    text(201,819,stamp,8.4,gray,false,258);text(561,819,i+'   /   '+total,9.2,blue,true,88,true);
  });
 }
-async function baixar(o,valida){
+async function baixar(o,valida,formato='pdf'){
  if(!valida())throw Error();
- const file=bytes(o),nome='Relatorio-'+String(o.codigo||o.id).replace(/[^a-z0-9_-]/gi,'-')+'-'+br(o.horaResumo||o.horaConsulta).replaceAll('/','-')+'.pdf';
+ const ppt=formato==='pptx';
+ const file=ppt?await root.ApresentacaoObra.gerar(o):bytes(o,formato==='resumo'),nome='Relatorio-'+(formato==='resumo'?'Resumo-':'')+String(o.codigo||o.id).replace(/[^a-z0-9_-]/gi,'-')+'-'+br(o.horaResumo||o.horaConsulta).replaceAll('/','-')+(ppt?'.pptx':'.pdf');
  if(!valida())throw Error();
  if(root.Capacitor?.isNativePlatform?.()){
    const plugin=root.Capacitor.Plugins?.RelatorioPDF||root.Capacitor.registerPlugin('RelatorioPDF');
@@ -238,10 +241,10 @@ async function baixar(o,valida){
    if(!valida())throw Error();
    return plugin.salvar({nome,base64:btoa(raw)});
  }
- const url=URL.createObjectURL(new Blob([file],{type:'application/pdf'}));
+ const url=URL.createObjectURL(new Blob([file],{type:ppt?'application/vnd.openxmlformats-officedocument.presentationml.presentation':'application/pdf'}));
  try{const a=document.createElement('a');a.href=url;a.download=nome;document.body.append(a);a.click();a.remove()}
  finally{setTimeout(()=>URL.revokeObjectURL(url),60000)}
 }
-const api=Object.freeze({bytes,baixar,calcular});
+const api=Object.freeze({bytes,baixar,calcular,simples,br,qtd,urgente});
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.RelatorioObra=api;
 })(globalThis);

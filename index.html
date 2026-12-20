@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="pt-BR"><head><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' https://www.gstatic.com/firebasejs/10.12.4/ https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js 'sha256-S/E7WvDiEFYGiCNaSsaFhpCWNXrixLZ86NVCrlqaZCw=' 'sha256-ylPtslxETMn9WtbY4aqllpbvZAlkv2YxjrxlS6W4KTo=' 'sha256-7B+uoJ138VkOHp4O3nKr7nKfxEHb86/AKA6J0J3jCSw='; script-src-attr 'none'; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebaseinstallations.googleapis.com; worker-src 'self' blob:; frame-src 'self' blob:"><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" /><meta name="theme-color" content="#1F3864" /><meta name="apple-mobile-web-app-capable" content="yes" /><meta name="apple-mobile-web-app-status-bar-style" content="default" /><meta name="apple-mobile-web-app-title" content="Controle de Materiais" /><link rel="manifest" href="./manifest.json?v=4" /><link rel="apple-touch-icon" href="./individual-v5/icone-192.png" /><title>Controle de Materiais de Empréstimo - Plano & Plano</title>
+<!DOCTYPE html><html lang="pt-BR"><head><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' https://www.gstatic.com/firebasejs/10.12.4/ https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js 'sha256-BVuedJSvS481y8FwwwBe/cyVQ9RWjpYcmktsR3jDciQ=' 'sha256-kXKSWdlGJK/bldwrYmgnVw3BoT3bDouafg3AXBu0ZkU=' 'sha256-7B+uoJ138VkOHp4O3nKr7nKfxEHb86/AKA6J0J3jCSw='; script-src-attr 'none'; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebaseinstallations.googleapis.com; worker-src 'self' blob:; frame-src 'self' blob:"><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" /><meta name="theme-color" content="#1F3864" /><meta name="apple-mobile-web-app-capable" content="yes" /><meta name="apple-mobile-web-app-status-bar-style" content="default" /><meta name="apple-mobile-web-app-title" content="Controle de Materiais" /><link rel="manifest" href="./manifest.json?v=4" /><link rel="apple-touch-icon" href="./individual-v5/icone-192.png" /><title>Controle de Materiais de Empréstimo - Plano & Plano</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 <style>
@@ -1053,7 +1053,7 @@
 </style>
 <link rel="stylesheet" href="./individual-v5/campo.css?v=29" />
 <script src="./individual-v5/eventos.js"></script>
-<script src="./individual-v5/relatorio.js?v=29" defer></script><script src="./individual-v5/painel.js?v=29" defer></script>
+<script src="./individual-v5/relatorio.js?v=30" defer></script><script src="./individual-v5/consulta.js?v=30" defer></script><script src="./individual-v5/apresentacao.js?v=30" defer></script><script src="./individual-v5/painel.js?v=30" defer></script>
 <style>
 #saldo-nf button[hidden],body:not([data-role="admin"]) #saldo-nf [data-editar-saldo],body:not([data-role="admin"]) #saldo-nf .saldo-actions,body:not([data-role="admin"]) #saldo-nf td[data-label="Ações"],body:not([data-role="admin"]) #saldo-nf tr th:last-child{display:none!important}
 </style><link rel="stylesheet" href="./individual-v5/mobile.css?v=android-28"><script src="./individual-v5/mobile.js?v=android-28" defer></script></head><body><!-- ── LOGIN SCREEN ── --><div id="login-screen"><div class="login-container"><div class="login-logo"><img src="./logo.png" alt="Plano & Plano" data-acao-error="1" /></div><h1 id="acesso-titulo">Controle de Materiais</h1><div class="login-signature"><span>Criação e desenvolvimento</span><strong>Gustavo Mingas</strong><small>Gestão com propósito e excelência</small></div><h2 id="titulo">Acesso individual</h2><p id="descricao">Entre com e-mail e senha.</p><form class="login-form" id="conta" autocomplete="on" method="post">
@@ -1153,7 +1153,7 @@
         <button value="cancel" formnovalidate>Cancelar</button>
       </form>
     </dialog>
-    <script src="./individual-v5/campo.js?v=29" defer></script>
+    <script src="./individual-v5/campo.js?v=30" defer></script>
     <div id="campo-nav" aria-label="Acesso rápido"></div>
     <!-- Firebase bridge -->
 <script type="module">
@@ -1190,10 +1190,10 @@
     escutarMudancasEquipamentosLocacao,
     resolverImagemAnexoDaNuvem,
     excluirImagemAnexoDaNuvem
-  } from "./individual-v5/firebase-controle-usuarios.js?v=obras-3";
+  } from "./individual-v5/firebase-controle-usuarios.js?v=30";
 
-  import * as acessoSeguro from './individual-v5/acesso.js';
-  import * as gestaoObras from './individual-v5/gestao.js?v=29';
+  import * as acessoSeguro from './individual-v5/acesso.js?v=30';
+  import * as gestaoObras from './individual-v5/gestao.js?v=30';
   window.gestaoObras = gestaoObras;
   window.acessoSeguro = acessoSeguro;
   window.__fb = {
@@ -1358,7 +1358,7 @@ const auth = {
       admin: ['visao-geral','por-empresa','por-material','registros','materiais-obra','saldo-nf','rastreabilidade','relatorio','relatorio-dia','entregas-materiais'],
       almoxarife: ['visao-geral','por-empresa','por-material','registros','materiais-obra','saldo-nf','rastreabilidade','relatorio','relatorio-dia','entregas-materiais'],
       go: ['visao-geral','materiais-obra','saldo-nf','rastreabilidade','relatorio','relatorio-dia','entregas-materiais'],
-      engenharia: ['visao-geral','materiais-obra','saldo-nf','relatorio','relatorio-dia','entregas-materiais']
+      engenharia: ['visao-geral','registros','materiais-obra','saldo-nf','relatorio-dia','entregas-materiais']
     }[role] || ['relatorio-dia'];
 
     document.querySelectorAll('nav button').forEach((btn) => {
@@ -2056,6 +2056,9 @@ const app = {
   },
 
   showSection(id, btn) {
+    if(id==='registros'&&window.currentUser?.role==='engenharia'){
+      return window.gestaoObras.verRegistros().catch(()=>app.mostrarAlerta('Consulta indisponível. A gerência pode atualizar os romaneios no Painel Geral.','warning'));
+    }
     if(['por-empresa','por-material','registros','relatorio'].includes(id)&&!auth.pode('ver_romaneios')){app.mostrarAlerta('Seu perfil não tem acesso às telas de romaneio.','error');id='visao-geral';btn=document.querySelector('nav button[data-section="visao-geral"]');}
     if (id === 'predio-3d' && !auth.pode('ver_predio_3d')) {
       app.mostrarAlerta('Somente Admin, GO e Engenharia podem acessar o 3D PRÉDIO.', 'error');
