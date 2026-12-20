@@ -1,0 +1,93 @@
+name: Ensaio de atualização nativa sem dados de clientes
+on:
+  push:
+    branches: [ensaio-atualizacao-34]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 17
+    steps:
+      - name: Ler a versão aprovada
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Destino de teste em loopback só para o emulador
+        run: |
+          set -euo pipefail
+          sed -i 's|https://planoeplanoema.github.io/controle-materiais/downloads/|http://127.0.0.1:8877/|g' android-ci/Atualizacao.java
+          sed -i 's/usesCleartextTraffic="false"/usesCleartextTraffic="true"/g' android-ci/preparar.py
+          test -e /dev/kvm
+          if ! test -w /dev/kvm; then sudo setfacl -m u:"$(id -un)":rw /dev/kvm; fi
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          sdkmanager --install 'system-images;android-34;google_apis;x86_64' >/dev/null
+          echo no | avdmanager create avd -n plano --package 'system-images;android-34;google_apis;x86_64' --force >/dev/null
+          "$ANDROID_HOME/emulator/emulator" @plano -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect -camera-back none -camera-front none -memory 2048 -cores 2 > "$RUNNER_TEMP/android.log" 2>&1 &
+          echo "$!" > "$RUNNER_TEMP/emuproc"
+      - name: Preparar o aplicativo com o site desta revisão
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/almoxarifado"
+          python3 android-ci/preparar.py "$app" montar
+          cd "$app"
+          node --version
+          npm ci --ignore-scripts --no-audit --no-fund
+          node node_modules/@capacitor/cli/bin/capacitor add android
+          python3 "$GITHUB_WORKSPACE/android-ci/preparar.py" "$app" android
+      - name: Compilar a versão Android
+        shell: bash
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          cd "$RUNNER_TEMP/almoxarifado/android"
+          # Usar o espelho de Maven Central mantido pelo Google, sem substituir o repositório Android.
+          cat > "$RUNNER_TEMP/central.gradle" <<'GRADLE'
+          allprojects { p ->
+              [p.buildscript.repositories, p.repositories].each { repos ->
+                  repos.google()
+                  repos.maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
+              }
+          }
+          GRADLE
+          bash ./gradlew -I "$RUNNER_TEMP/central.gradle" --no-daemon --max-workers=2 assembleRelease
+          cp app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/v34.apk"
+          sed -i 's/versionCode 34/versionCode 33/g;s/versionName "1.0.34"/versionName "1.0.33"/g' app/build.gradle
+          bash ./gradlew -I "$RUNNER_TEMP/central.gradle" --no-daemon --max-workers=2 assembleRelease
+          cp app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/v33.apk"
+      - name: Simular atualização e cancelamento através do instalador do Android
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP"
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/build-tools/35.0.0:$PATH"
+          mkdir qa
+          export QA="$(openssl rand -hex 30)"
+          trap 'rm -f teste.p12; unset QA' EXIT
+          keytool -genkeypair -keystore teste.p12 -alias qa -storetype PKCS12 -storepass:env QA -keypass:env QA -keyalg RSA -keysize 3072 -validity 1 -dname CN=Teste
+          for n in 33 34; do
+            zipalign -P 16 -f 4 "v$n.apk" "a$n.apk"
+            apksigner sign --ks teste.p12 --ks-pass env:QA --out "qa/PlanoEPlano-1.0.$n.apk" "a$n.apk"
+          done
+          app=com.plano.controlemateriais.obras
+          arq=qa/PlanoEPlano-1.0.34.apk
+          printf 'PlanoObras-v1\n%s\n34\n1.0.34\n%s\n%s\n' "$app" "$(stat -c %s "$arq")" "$(sha256sum "$arq"|cut -d' ' -f1)" > manifesto
+          openssl pkcs12 -in teste.p12 -passin env:QA -nodes -nocerts 2>/dev/null | openssl dgst -sha256 -sign /dev/stdin manifesto | openssl base64 -A > assinatura
+          cat manifesto assinatura > oficial
+          echo >> oficial
+          rm -f teste.p12
+          unset QA
+          echo invalido > qa/versao-android.txt
+          python3 -m http.server 8877 -d qa --bind 127.0.0.1 >servidor.log 2>&1 &
+          if ! kill -0 "$(cat emuproc)"; then tail -16 android.log; exit 1; fi
+          timeout 120 adb wait-for-device
+          for i in $(seq 1 50); do if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == "1" ]]; then break; fi; sleep 2; done
+          adb shell input keyevent 82
+          adb reverse tcp:8877 tcp:8877
+          adb install qa/PlanoEPlano-1.0.33.apk
+          adb shell appops set "$app" REQUEST_INSTALL_PACKAGES allow
+          adb shell am start -W -n "$app/.MainActivity"
+          python3 "$GITHUB_WORKSPACE/android-ci/ensaio.py"
