@@ -49,7 +49,7 @@ def montar():
  document.querySelector('#login-screen .linha-secundaria').hidden=true;
  el('criar').parentElement.style.gridTemplateColumns='1fr';
  const inicio=document.createElement('a');
- inicio.textContent='← Voltar ao início';
+ inicio.textContent='‹  Início';
  inicio.href='./index.html';
  inicio.className='ir-inicio';
  el('acesso-titulo').parentElement.prepend(inicio);
@@ -69,7 +69,7 @@ def montar():
    clearTimeout(posterior);
    if(pequeno)posterior=setTimeout(()=>{
      const campo=focado();if(!campo||!campo.isConnected)return;
-     campo.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
+     campo.scrollIntoView({block:'center',inline:'nearest',behavior:'auto'});
    },85);
  };
  window.addEventListener('resize',ajustar);
@@ -125,12 +125,14 @@ def montar():
    raise RuntimeError('Conteúdo não permitido em '+f.name)
  assert "languageCode='pt-BR'" in ler(web/pasta/'entrada.js')
  assert "'e014'?'vila-emma'" in ler(web/pasta/'gestao.js')
+ import subprocess
+ subprocess.run(['node',str(origem/'android-ci/compatibilidade/empacotar.cjs'),str(web)],check=True)
  print('Pacote web verificado. E014 e envio pt-BR incluídos.')
 def android():
  app=destino/'android/app'
  gradle=app/'build.gradle'
- s=mudar(ler(gradle),'versionCode 1','versionCode 34')
- s=mudar(s,'versionName "1.0"','versionName "1.0.34"')
+ s=mudar(ler(gradle),'versionCode 1','versionCode 35')
+ s=mudar(s,'versionName "1.0"','versionName "1.0.35"')
  assert app_id in s
  gravar(gradle,s)
  main=app/'src/main'
@@ -185,6 +187,6 @@ public class MainActivity extends BridgeActivity {
  for f in (main/'res').glob('mipmap-anydpi-v26/ic_launcher*.xml'):
   f.unlink()
  if not (main/'assets/public'/pasta/'entrada.js').is_file(): raise ValueError('Sincronize os arquivos do Capacitor.')
- print('Aplicativo Android 1.0.34 preparado.')
+ print('Aplicativo Android 1.0.35 preparado.')
 if __name__=='__main__':
  {'montar':montar,'android':android}[sys.argv[2]]()
