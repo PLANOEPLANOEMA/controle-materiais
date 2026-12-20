@@ -1,0 +1,134 @@
+name: Testar APK Android
+on:
+  push:
+    branches: [ver-voltar-android-15]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verificar:
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [35]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Conferir o APK exato da versão piloto
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 36); do
+            if gh run view 50588476134 -R "$GITHUB_REPOSITORY" --json conclusion -q .conclusion | grep -q '^success$'; then break; fi
+            sleep 6
+          done
+          gh run download 50588476134 -R "$GITHUB_REPOSITORY" -n PlanoEPlano-Android-1.0.30
+          sha256sum -c PlanoEPlano-1.0.30.apk.sha256
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose PlanoEPlano-1.0.30.apk
+      - name: Iniciar emulador Android ${{ matrix.api }} e instalar
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          if [ ! -w /dev/kvm ]; then sudo setfacl -m u:"$(id -un)":rw /dev/kvm; fi
+          sdkmanager 'system-images;android-${{ matrix.api }};google_apis;x86_64' >/dev/null
+          export ANDROID_USER_HOME="$RUNNER_TEMP/android-user"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n obra -p "$ANDROID_AVD_HOME/obra.avd" -k 'system-images;android-${{ matrix.api }};google_apis;x86_64' -d pixel_5 --force
+          adb start-server
+          if [ ! -e "$ANDROID_AVD_HOME/obra.ini" ]; then
+            test -s "$ANDROID_AVD_HOME/obra.avd/config.ini"
+            printf 'avd.ini.encoding=UTF-8\npath=%s/obra.avd\ntarget=android-${{ matrix.api }}\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/obra.ini"
+          fi
+          test -s "$ANDROID_AVD_HOME/obra.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds
+          "$ANDROID_HOME/emulator/emulator" -avd obra -accel on -cores 2 -memory 2048 -no-metrics -no-window -no-boot-anim -no-audio -no-snapshot -gpu swiftshader -camera-back none -camera-front none > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          pid=$!
+          trap 'tail -45 "$RUNNER_TEMP/emulator.log"' ERR
+          for i in $(seq 1 60); do
+            if ! kill -0 "$pid" 2>/dev/null; then tail -45 "$RUNNER_TEMP/emulator.log"; exit 1; fi
+            if adb devices | grep -q 'emulator-'; then break; fi
+            sleep 2
+          done
+          timeout 90 adb wait-for-device
+          timeout 200 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
+          adb shell input keyevent 82
+          sleep 12
+          adb shell wm size 1080x2040
+          adb shell wm density 420
+          sleep 6
+          adb install PlanoEPlano-1.0.30.apk
+          adb shell am start -W -n com.plano.controlemateriais.painel/.MainActivity
+      - name: Conferir login, cadastro e recuperação de senha sem enviar informações
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          adb wait-for-device
+          python3 - <<'PY'
+          import subprocess, time, re, xml.etree.ElementTree as ET
+          def adb(*args):return subprocess.check_output(['adb',*args],timeout=25)
+          def aguardar(textos,botao=None):
+              fim=time.monotonic()+65
+              while time.monotonic()<fim:
+                  try:
+                      adb('shell','uiautomator','dump','/sdcard/controle.xml')
+                      arv=ET.fromstring(adb('exec-out','cat','/sdcard/controle.xml'))
+                  except (ET.ParseError,subprocess.SubprocessError):
+                      time.sleep(2)
+                      continue
+                  itens=[(e,e.get('text','')+' '+e.get('content-desc','')+' '+e.get('hint','')) for e in arv.iter('node')]
+                  visivel=' '.join(s for _,s in itens)
+                  if "Pixel Launcher isn't responding" in visivel:
+                      espera=next((e for e,t in itens if t.strip()=='Close app'),None)
+                      if espera is not None:
+                          x,y,u,v=map(int,re.findall(r'\d+',espera.get("bounds","")))
+                          adb('shell','input','tap',str((x+u)//2),str((y+v)//2))
+                          time.sleep(5)
+                          continue
+                  if not all(t in visivel for t in textos):
+                      if time.monotonic()>fim-42:adb('shell','input','swipe','510','1700','510','1030','400')
+                      time.sleep(2); continue
+                  assert 'E014' not in visivel and 'Instalar aplicativo' not in visivel
+                  if botao:
+                      possiveis=[e for e,t in itens if botao in t and e.get('enabled')=='true']
+                      if not possiveis:time.sleep(2);continue
+                      b=next((e for e in possiveis if e.get('clickable')=='true'),possiveis[-1])
+                      x,y,x2,y2=map(int,re.findall(r'\d+',b.get('bounds')))
+                      adb('shell','input','tap',str((x+x2)//2),str((y+y2)//2))
+                  print('Tela confirmada:',textos[0])
+                  return
+              if 'visivel' in locals():print('Tela de teste, sem preenchimento:',visivel[:350])
+              raise Exception('Elemento esperado não confirmado: '+textos[0])
+          # Emulador limpo. Nunca submeter o formulário nem digitar credenciais.
+          adb('shell','wm','size','1080x2400')
+          adb('shell','wm','density','340')
+          time.sleep(1)
+          adb('shell','am','start','-S','-W','-n','com.plano.controlemateriais.painel/.MainActivity')
+          aguardar(['Controle de Materiais','Painel Geral','Controladoria'],'Painel Geral')
+          aguardar(['Entrar no Painel Geral'],'Voltar ao início')
+          aguardar(['Controle de Materiais','Primeiro acesso'],'Controladoria')
+          aguardar(['Entrar na Controladoria'],'Voltar ao início')
+          aguardar(['Áreas de trabalho'])
+          # Verificar a ação do botão comprovando o destino após tocar na área azul.
+          time.sleep(2)
+          print('Verificando o retorno da Controladoria e a navegação por toque')
+          adb('shell','input','tap','540','1440')
+          aguardar(['Código da obra','Nome completo','Cadastrar e solicitar acesso'],'Voltar para o login')
+          aguardar(['Esqueci minha senha','Entrar na obra'],'Esqueci minha senha')
+          aguardar(['Recuperar senha','Enviar link'])
+          PY
+          adb emu kill
+      - name: Captura do emulador isolado
+        if: failure()
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          adb exec-out screencap -p > android15.png
+      - name: Verificar o estado da tela local
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Diagnostico-Voltar-15
+          path: android15.png
+          retention-days: 1
