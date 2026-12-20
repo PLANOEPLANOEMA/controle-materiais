@@ -1,0 +1,275 @@
+name: Testar download do Plano e Plano
+on:
+  push:
+    branches: [conferir-teclado-30]
+permissions:
+  contents: read
+jobs:
+  interface:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            index.html
+            logo.png
+            manifest.json
+            individual-v5
+            downloads/PlanoEPlano-1.0.30.apk
+          sparse-checkout-cone-mode: false
+      - name: Testar o clique, o download local e a separação do iPhone em Chromium
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q --disable-pip-version-check playwright==1.56.0
+          "$RUNNER_TEMP/venv/bin/python" - <<'PY'
+          from playwright.sync_api import sync_playwright
+          from pathlib import Path
+          from urllib.parse import urlparse
+          import hashlib, mimetypes
+          
+          arquivo='PlanoEPlano-1.0.30.apk'
+          esperado='e8673df9d7357a2c1fc84003faebffb36aa9186758837090caacb0231b961444'
+          assert hashlib.sha256(Path('downloads',arquivo).read_bytes()).hexdigest()==esperado
+          from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
+          import re,threading
+          class Servidor(SimpleHTTPRequestHandler):
+              def do_GET(self):
+                  rota=urlparse(self.path).path
+                  if not rota.startswith('/controle-materiais/'):return self.send_error(404)
+                  caminho=rota.removeprefix('/controle-materiais/') or 'index.html'
+                  if not (caminho in ['index.html','logo.png','manifest.json','downloads/'+arquivo] or caminho.startswith('individual-v5/')):return self.send_error(404)
+                  self.path='/'+caminho
+                  return super().do_GET()
+          serv=ThreadingHTTPServer(('127.0.0.1',0),Servidor)
+          threading.Thread(target=serv.serve_forever,daemon=True).start()
+          base='http://127.0.0.1:'+str(serv.server_port)+'/controle-materiais/'
+          with sync_playwright() as pw:
+              navegador=pw.chromium.launch(executable_path='/usr/bin/google-chrome',headless=True)
+              for tipo,largura in [('Android',360),('Android',320),('computador',1280),('iPhone',390)]:
+                  opts={} if tipo=='computador' else dict(pw.devices['iPhone 13' if tipo=='iPhone' else 'Pixel 5'])
+                  opts.pop('default_browser_type',None)
+                  opts['viewport']={'width':largura,'height':780 if largura!=320 else 640}
+                  ctx=navegador.new_context(**opts,accept_downloads=True,service_workers='block')
+                  ctx.route(re.compile('^https://'),lambda r:r.abort())
+                  tab=ctx.new_page()
+                  tab.set_default_timeout(6500)
+                  tab.goto(base,wait_until='domcontentloaded')
+                  assert not tab.locator('#ajuda-app').is_visible()
+                  atalho=tab.get_by_text('Instalar aplicativo',exact=True)
+                  if tipo=='Android':
+                      assert tab.locator('#baixar-apk').is_visible()
+                      assert not tab.locator('#instalar').is_visible()
+                      assert not tab.evaluate("window.dispatchEvent(new Event('beforeinstallprompt',{cancelable:true}))")
+                  else:
+                      atalho.click()
+                      assert tab.locator('#app-iphone').is_visible()
+                      assert tab.locator('#instalar').get_attribute('aria-expanded')=='true'
+                      assert 'Safari' in tab.locator('#ajuda-app').inner_text()
+                  if tipo!='iPhone':
+                      with tab.expect_download() as ev:
+                          tab.locator('#baixar-apk').click()
+                      d=ev.value
+                      assert d.suggested_filename==arquivo and hashlib.sha256(d.path().read_bytes()).hexdigest()==esperado
+                      assert tab.url==base
+                      assert tab.locator('#ajuda-app').is_visible()
+                  else:
+                      assert not tab.locator('#baixar-apk').is_visible()
+                      atalho.click()
+                      assert not tab.locator('#ajuda-app').is_visible()
+                  if tipo=='Android':assert not tab.locator('#app-iphone').is_visible()
+                  assert tab.get_by_role('link',name='Controladoria').is_visible()
+                  assert tab.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+                  assert tab.locator('#login-screen').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
+                  assert 'E014' not in tab.locator('body').inner_text()
+                  print('OK',tipo,largura)
+                  ctx.close()
+              navegador.close()
+          serv.shutdown()
+          PY
+      - name: Validar permissões, relatório e interface do site sem conectar ao banco
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" - <<'PY'
+          from playwright.sync_api import sync_playwright
+          from pathlib import Path
+          import re,mimetypes,sys
+          from urllib.parse import urlparse
+          root=Path('.')
+          js={'firebase-auth.js': "\nexport const inMemoryPersistence={};\nlet conta;\nexport const getAuth=()=>conta;\nexport const createUserWithEmailAndPassword=async()=>{throw Error()},sendEmailVerification=async()=>{},sendPasswordResetEmail=async()=>{};\nexport function initializeAuth(_,opt){ if(opt.persistence!==inMemoryPersistence) throw Error(); return conta={currentUser:null} }\nexport async function signInWithEmailAndPassword(a,email,senha) {\n  if(senha!=='teste-local')throw Error('Negado');\n  const uid=email.split('@')[0];\n  const user={email,uid,emailVerified:uid!=='pendente'};\n  a.currentUser=user; window.sim.uid=uid;return {user};\n}\nexport function onAuthStateChanged(a,fn){fn(a.currentUser);return ()=>{}}\nexport const EmailAuthProvider={credential:(_,s)=>s};\nexport async function reauthenticateWithCredential(u,s){if(s!=='teste-local')throw Error()}\nexport async function signOut(a) {a.currentUser=null; window.sim.uid=null;}\n", 'firebase-firestore.js': "\nexport const serverTimestamp=()=>123456;\nexport const query=x=>x,limit=x=>x,orderBy=x=>x,collection=(_,...path)=>path.join('/');\nexport const getDocsFromServer=async()=>({docs:[]}),addDoc=async(p,v)=>{if(p!=='auditoria'||v.uid!==window.sim.uid)throw Error();(window.sim.eventos??=[]).push(v)};\nexport const getFirestore=()=>({}),doc=(_,...partes)=>partes.join('/');\nfunction snapshot(p){\n const uid=p.split('/')[1];\n const perfis=['admin','almoxarife','go','engenharia','controle','inativo','pendente'];\n if(p.startsWith('obras/')&&p.split('/').length===2)return {exists:()=>true,data:()=>({ativo:true,nome:'Obra teste'}),metadata:{fromCache:false}};\n const perfil={obras:{'vila-emma':uid},ativo:uid!=='inativo',perfil:uid==='controle'?'controladoria':uid,nome:'Conta de teste',controladoria:uid==='controle'};\n const acesso=p.startsWith('acessos/');\n return {exists:()=>acesso&&perfis.includes(uid),data:()=>acesso?perfil:{},metadata:{fromCache:false}};\n}\nexport const getDocFromServer=async p=>{ if(p==='acessos/semrede')throw Error();return snapshot(p) };\nexport const getDoc=async p=>{window.sim.leituras.push(p);return snapshot(p)};\nexport const onSnapshot=(p,fn,err)=>{\n if(p.startsWith('acessos/'))window.sim.revogar=()=>fn({exists:()=>false});\n else if(p.split('/').length>2) window.sim.leituras.push(p);\n return ()=>{};\n};\nexport async function setDoc(p,data){window.sim.escritas.push(p)}\nexport const deleteDoc=setDoc;\nexport const runTransaction=async(_,fn)=>fn({get:getDoc,set:setDoc,delete:deleteDoc});\n"}
+          js['firebase-app.js']='export const initializeApp = () => ({})'
+          def handle(r):
+           u=urlparse(r.request.url)
+           if u.netloc=='android.invalid':
+            f=root/(u.path.strip('/') or 'index.html')
+            if f.name not in ['index.html','logo.png','manifest.json'] and not u.path.startswith('/individual-v5/'):return r.abort()
+            if f.is_file() and f.resolve().is_relative_to(root.resolve()):
+             return r.fulfill(path=str(f),content_type=mimetypes.guess_type(f)[0] or 'application/octet-stream')
+           elif u.netloc=='www.gstatic.com' and u.path.split('/')[-1] in js:
+            return r.fulfill(status=200,body=js[u.path.split('/')[-1]],content_type='text/javascript',headers={'Access-Control-Allow-Origin':'*'})
+           elif u.netloc in ('cdn.jsdelivr.net','cdnjs.cloudflare.com'):
+            return r.fulfill(status=200,body='/* test */',content_type='text/javascript',headers={'Access-Control-Allow-Origin':'*'})
+           return r.abort()
+          def conferir(p,expr):
+           for k in range(65):
+            if p.evaluate(expr):return
+            p.wait_for_timeout(80)
+           raise AssertionError('Não foi possível confirmar: '+expr)
+          with sync_playwright() as pl:
+           browser=pl.chromium.launch(headless=True,executable_path='/usr/bin/google-chrome',args=['--disable-background-networking','--disable-dev-shm-usage'])
+           for w in (320,390,768,1240):
+            c=browser.new_context(viewport={'width':w,'height':844},is_mobile=w<800,has_touch=w<800,service_workers='block')
+            c.route('**/*',handle)
+            p=c.new_page()
+            p.set_default_timeout(4800)
+            p.goto('https://android.invalid/index.html')
+            if w<800:
+             p.evaluate('''()=>{
+               document.body.classList.add('autorizado');
+               document.getElementById('login-screen').style.display='none';
+               document.querySelectorAll('.mobile-nav-button').forEach(el=>el.style.display='block');
+               const s={role:'almoxarife',obraNome:'Teste'};
+               window.campoAtivar(s,{pode:()=>true},{showSection:(id)=>window.secao=id},{getItem:()=>null})
+             }''')
+             nav=p.locator('#campo-nav')
+             nav.get_by_text('Romaneios',exact=True).click()
+             assert p.evaluate('window.secao')=='registros'
+             nav.get_by_text('Equipamentos',exact=True).click()
+             assert p.evaluate('window.secao')=='entregas-materiais'
+             assert nav.evaluate('el=>el.scrollWidth<=el.clientWidth+1'),w
+             nav.screenshot(path='tela-atalhos'+str(w)+'.png')
+            p.goto('https://android.invalid/index.html?teste=engenharia')
+            p.evaluate('''()=>{
+              const s={uid:'teste',role:'engenharia',nome:'Equipe',obra:'alfa',obraNome:'Alfa',area:'obra'};
+              window.acessoSeguro={atual:()=>s};
+              document.body.classList.add('autorizado');
+              document.getElementById('login-screen').style.display='none';
+              document.querySelector('nav').style.display='flex';
+              window.gestaoObras={verRegistros:async()=>window.ConsultaObra.abrir({nome:'Alfa',horaResumo:Date.now(),romaneios:Array.from({length:10},(_,i)=>({material:'Água Lote'+i,empresa:'Teste',data:'2026-12-17',horario:'09:12',quantidade:4,status:i?'Parcial':'Concluído'}))},()=>true,true)};
+              window.auth.aplicarPermissoes(s);
+              window.campoAtivar(s,window.auth,window.app,{getItem:()=>null})
+            }''')
+            assert not p.locator('nav [data-section=relatorio]').first.is_visible()
+            if w<800:p.locator('#campo-nav [data-tela=registros]').click()
+            else:
+             p.locator('#menuToggle').click()
+             p.locator('#mobileMenu details:has([data-section=registros]) summary').click()
+             assert not p.locator('.mobile-nav-button[data-section=relatorio]').is_visible()
+             p.locator('.mobile-nav-button[data-section=registros]').click()
+            d=p.get_by_role('dialog',name='Gerenciar Registros')
+            d.locator('tbody tr').first.wait_for()
+            assert d.locator('details').count()==1 and d.locator('tbody tr').count()==8
+            assert not d.locator('[data-t],tbody button,form').count()
+            d.get_by_role('button',name='Próxima').click()
+            assert d.locator('tbody tr').count()==2
+            d.get_by_role('searchbox').fill('agua lote4')
+            assert d.locator('tbody tr').count()==1 and '09:12' in d.locator('tbody').inner_text()
+            assert d.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+            if w==390:p.screenshot(path='tela-engenharia.png')
+            d.get_by_role('button',name='Fechar').click()
+            print('OK',w,'Engenharia, sem editar, paginação e pesquisa',flush=True)
+            for role in ('supervisor','geral'):
+             p.goto('https://android.invalid/index.html?teste='+role)
+             p.on('pageerror',lambda e:print('Erro de tela:',str(e)[:110]))
+             p.evaluate('''role=>{
+               document.getElementById('login-screen').style.display='none';
+               const u={role,nome:'Teste',geral:role==='geral',uid:'teste'};
+               window.acessoSeguro={atual:()=>u};
+               const o={ativo:true,id:'alfa',codigo:'ALFA',nome:'Obra de testes',ausentes:[],horaResumo:Date.now(),materiais:[{nome:'Tubo',quantidade:0}],movimentos:[],equipamentos:[],emprestados:[],contratos:[],saldos:[],romaneios:[],entregas:[],conflitos:0,aditivos:0,semEstado:0};
+               window.PainelObras.abrir({u,produto:role==='supervisor',lixeira:role==='geral'?async(tipo,x,volta)=>{window.movimento=[tipo,x.id,volta]}:undefined,carregar:async()=>({obras:[o],usuarios:[{id:'teste',geral:true,nome:'Gestão',ativo:true},{id:'equipe',obras:{alfa:'engenharia'},nome:'Equipe',ativo:true}],lixeira:[{tipo:'usuario',id:'inativo',nome:'Teste inativo',rev:3}],eventos:[],solicitacoes:[]}),paraRelatorio:async()=>o});
+             }''',role)
+             if role=='supervisor':
+              p.get_by_role('heading',name='Escolha uma obra').wait_for()
+              assert not p.locator('[data-a=excluirObra],[data-a=excluirPessoa],[data-a=lixeira]').count()
+             p.locator('button.cartao').first.click()
+             btn=p.get_by_role('button',name='PDF de 1 página')
+             btn.wait_for()
+             assert btn.evaluate('el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1}'),w
+             with p.expect_download() as evento:btn.click()
+             f=evento.value
+             assert f.suggested_filename.startswith('Relatorio-Resumo-ALFA-') and f.path().read_bytes().startswith(b'%PDF-1.4')
+             if role=='supervisor':assert not p.locator('[data-a=pedidos]').count()
+             with p.expect_download() as evento:p.get_by_role('button',name='PowerPoint').click()
+             from zipfile import ZipFile
+             f=evento.value
+             assert f.suggested_filename.endswith('.pptx')
+             with ZipFile(f.path()) as z:
+              assert z.testzip()==None and b'ppaction://hlinksldjump' in z.read('ppt/slides/slide1.xml')
+             p.get_by_role('button',name='Consultar relatório').click()
+             d=p.get_by_role('dialog',name='Relatório da obra')
+             d.get_by_role('button',name='PDF completo').wait_for()
+             assert d.locator('details').count()==7 and not d.locator('details[open]').count()
+             d.locator('details').nth(3).locator('summary').click()
+             busca=d.get_by_role('searchbox',name='Pesquisar em Estoque')
+             busca.fill('tubo')
+             d.locator('tbody tr').first.wait_for()
+             assert d.locator('tbody tr').count()==1
+             busca.fill('inexistente')
+             d.get_by_text('Nenhum resultado',exact=False).wait_for()
+             busca.fill('')
+             assert d.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+             if w==390:p.screenshot(path='tela-consulta.png')
+             d.get_by_role('button',name='Fechar').click()
+             p.evaluate('''()=>{window.Capacitor={isNativePlatform:()=>true,Plugins:{RelatorioPDF:{salvar:async a=>{window.salvou=atob(a.base64).startsWith('%PDF-1.4');window.ppt=a.nome.endsWith('.pptx')&&a.base64.startsWith('UEsDB')}}}}}''')
+             btn.click()
+             conferir(p,'window.salvou===true')
+             p.get_by_role('button',name='PowerPoint').click()
+             conferir(p,'window.ppt===true')
+             if role=='supervisor':
+              p.get_by_role('button',name='Trocar obra').click()
+              p.get_by_role('heading',name='Escolha uma obra').wait_for()
+             else:
+              p.locator('[data-a=excluirObra]').click()
+              dialog=p.locator('#area-geral dialog[open]')
+              dialog.locator('input[required][type=password]').wait_for()
+              dialog.get_by_role('button',name='Cancelar').click()
+              p.locator('.links [data-a=pessoas]').click()
+              assert p.locator('[data-a=excluirPessoa]').count()==1
+              p.locator('[data-a=excluirPessoa]').click()
+              dialog.locator('input[required][type=password]').fill('teste-local')
+              dialog.locator('[type=submit]').click()
+              conferir(p,"window.movimento?.join(',')==='usuario,equipe,false'")
+              p.locator('[data-a=lixeira]').click()
+              p.locator('[data-a=restaurar]').click()
+              dialog.locator('input[required][type=password]').fill('teste-local')
+              dialog.locator('[type=submit]').click()
+              conferir(p,"window.movimento?.join(',')==='usuario,inativo,true'")
+             print('OK',w,role,'PDF, PowerPoint, pesquisa, restrições e ponte Android simulada',flush=True)
+            c.close()
+           browser.close()
+          PY
+  conferir-publicacao:
+    needs: interface
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    permissions: {}
+    steps:
+      - name: Conferir o APK público quando o site estiver atualizado
+        run: |
+          python3 - <<'PY'
+          import time,hashlib,urllib.request,urllib.error
+          base='https://planoeplanoema.github.io/controle-materiais/'
+          path='downloads/PlanoEPlano-1.0.30.apk'
+          for i in range(32):
+              try:
+                  with urllib.request.urlopen(base+'?instalador=30ime-'+str(i),timeout=15) as r: pagina=r.read().decode()
+                  if 'href="./'+path+'"' in pagina:
+                      assert hashlib.sha256(pagina.encode()).hexdigest()=='691d30dff6b8c2d0ab24103c180f5f852412a1089058aad171fe04e5028d5f28'
+                      with urllib.request.urlopen(base+path,timeout=40) as r:
+                          assert r.status==200 and r.geturl()==base+path
+                          b=r.read(20000000)
+                      assert hashlib.sha256(b).hexdigest()=='e8673df9d7357a2c1fc84003faebffb36aa9186758837090caacb0231b961444'
+                      print('OK: APK público idêntico ao assinado, em bytes:',len(b))
+                      assert 'relatorio.js?v=30' in pagina and 'gestao.js?v=30' in pagina
+                      arquivos={'acesso.js': '2dd3ff8895161d1429d3be56aeab3998a0447fda0cbab03c5e83d85cfd061882', 'gestao.js': 'c3a449002a87430f67106bd09961b6ee9170fb82d4729951409fed2106deb023', 'firebase-controle-usuarios.js': 'b9ecb30c09acf3cd81feb5abb2d319a3abf938be5569ff4ffb0d34428e9928b6', 'campo.js': '076b8f55cbcc46de812167a47b46c094cb62fcff5bbe3097b671edc4226fc7ac', 'painel.js': 'a620e98fca987bc34948ca1bea11371658369a1557502d171eaf012f8882a444', 'painel.css': 'ad59dce6823941f4146e37695952c86955cafefa9d1a5bbd72a6443ba4abcbee', 'relatorio.js': 'e0aac14307cc6d25b3b33a177bd30cc27e6abaae320d79d965ba6c0f91f4072d', 'consulta.js': '6b61e5de34522a61968535b7973848287c78d20a9b0414575764bf4116b6df93', 'apresentacao.js': '5c78dd9a8852ff16f06212623450949230e892efee2dcdbed389f068a7617654'}
+                      for nome,esperado in arquivos.items():
+                          with urllib.request.urlopen(base+'individual-v5/'+nome+'?v=30',timeout=15) as r:
+                              assert hashlib.sha256(r.read()).hexdigest()==esperado,nome
+                      print('OK: nove arquivos do relatório e da navegação confirmados na publicação')
+                      break
+              except urllib.error.URLError:
+                  pass
+              time.sleep(13)
+          else:raise RuntimeError('Publicação ainda não confirmada')
+          PY
