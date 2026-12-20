@@ -1,4 +1,4 @@
-import './operacao.js?v=29';
+import './operacao.js?v=37';
 import { app, atual, confirmarAdmin, sair } from './acesso.js?v=33';
 import {getAuth, createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, signOut} from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-auth.js';
 import {getFirestore, collection, doc, getDocsFromServer, getDocFromServer, runTransaction, addDoc, serverTimestamp, onSnapshot, query, limit, orderBy} from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js';

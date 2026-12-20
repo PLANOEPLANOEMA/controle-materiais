@@ -147,7 +147,7 @@ function abrir(api){
    romaneios:['Romaneios','folha','Controle de romaneios'],
    materiais:['Estoque de materiais','caixa','Materiais cadastrados'],
    movimentos:['Movimentações','historico','Histórico da obra'],
-   saldos:['Saldo por NF','folha','Quantidades contratadas']
+   saldos:['Saldo por NF','folha','Saldos por contrato']
  };
  const listaAtiva=()=>dados.obras.filter(o=>o.ativo&&(!selecionada||o.id===selecionada)&&(!recorte||selecionada||recorte===o.id));
  function linhas(os,tipo){
@@ -183,7 +183,7 @@ function abrir(api){
     case 'equipamentos':return [v.nome,v.locadora,quando,v.situacao];
     case 'emprestados':return [v.nome,quando,'Em uso'];
     case 'contratos':return [v.nome,v.fornecedor,quando,...(supervisao&&!api.retrato?[]:[dinheiro(v.valorInicial),v.alerta==null?'—':qtd(v.alerta)+'%'])];
-    case 'saldos':return [v.nome,v.unidade,qtd(v.contrato),qtd(v.usado),qtd(v.saldo),v.status];
+    case 'saldos':return [v.nome,v.unidade,...[v.contrato,v.usado,v.saldo].map(n=>n==null?'—':v.unidade==='R$'?dinheiro(n):qtd(n)),v.status];
     case 'romaneios':return [v.material,v.empresa,quando,qtd(v.quantidade),v.status];
     case 'materiais':return [v.nome,v.unidade||'—',qtd(v.quantidade),v.quantidade===0?'Sem saldo':v.quantidade>0?'Com saldo':'Conferir'];
     case 'movimentos':return [v.materialNome,dia(v.dataHora),qtd(v.quantidade),v.tipo==='saida'?'Saída':v.tipo==='entrada'?'Entrada':'Sem classificação'];
@@ -193,7 +193,7 @@ function abrir(api){
    equipamentos:['Equipamento','Locadora','Data de locação','Situação'],
    emprestados:['Equipamento','Entrega','Situação'],
    contratos:['Contrato','Fornecedor','Início',...(supervisao&&!api.retrato?[]:['Valor inicial','Alerta'])],
-   saldos:['Material','Unidade','Contratado','Lançado','Saldo','Situação'],
+   saldos:['Contrato','Unidade','Vigente','Lançado','Saldo','Situação'],
    romaneios:['Material','Empresa','Data','Qtd.','Situação'],
    materiais:['Material','Unidade','Qtd.','Situação'],
    movimentos:['Material','Data','Qtd.','Tipo']
@@ -222,8 +222,8 @@ function abrir(api){
    const subtitulo={
     equipamentos:'O cadastro indica vínculo com a locadora. O sistema original não registra a data de encerramento da locação.',
     emprestados:`Somente itens em uso. Itens sem situação definida ficam de fora (${n('semEstado')}).${n('conflitos')?' Há empréstimos repetidos para o mesmo equipamento. Confira as entregas.':''}`,
-    contratos:`Contratos cadastrados · ${n('aditivos')} aditivos registrados. Os saldos de materiais por NF ficam em uma lista separada.`,
-    saldos:'Quantidade contratada menos lançamentos vinculados ao material, na unidade de cada item.',
+    contratos:`Contratos cadastrados · ${n('aditivos')} aditivos registrados. Consulte o saldo vigente na aba Saldo por NF.`,
+    saldos:'Valor inicial mais aditivos, descontadas as notas. Registros ainda sem confirmação mantêm a unidade anterior.',
     movimentos:'Registros antigos sem tipo permanecem sem classificação.',
     romaneios:'Cada linha representa um registro do controle de romaneios.',
     materiais:'Saldo por material. Quantidades de unidades diferentes não são somadas.'
