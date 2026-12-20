@@ -1,5 +1,5 @@
 import './operacao.js?v=29';
-import { app, atual, confirmarAdmin, sair } from './acesso.js?v=31';
+import { app, atual, confirmarAdmin, sair } from './acesso.js?v=33';
 import {getAuth, createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, signOut} from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-auth.js';
 import {getFirestore, collection, doc, getDocsFromServer, getDocFromServer, runTransaction, addDoc, serverTimestamp, onSnapshot, query, limit, orderBy} from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js';
 const db=getFirestore(app), auth=getAuth(app);
@@ -266,9 +266,12 @@ async function supervisao(u,ids,viva){
  if(!viva())throw Error();
  return new Promise((resolve,reject)=>{
    let fim=false,parar=[];
-   const fechar=()=>{
+   const fechar=(motivo)=>{
      if(fim)return;
      fim=true;parar.splice(0).forEach(f=>f());
+     if(motivo==='obra'||motivo==='validacao'){
+       try{window.sessionStorage?.setItem('motivo-saida-obra',motivo)}catch{}
+     }
      document.body.hidden=true;
      sair().catch(()=>{}).finally(()=>location.reload());reject(Error());
    };
@@ -300,9 +303,9 @@ async function supervisao(u,ids,viva){
        let viuAtiva=false;
        parar.push(onSnapshot(ref,s=>{
          if(fim||!viva()||s.metadata?.fromCache)return;
-         if(s.data()?.ativo!==true){if(viuAtiva)fechar();return}
+         if(s.data()?.ativo!==true){if(viuAtiva)fechar("obra");return}
          viuAtiva=true;
-       },err=>{if(viuAtiva||err?.code!=='permission-denied')fechar()}));
+       },err=>{if(viuAtiva||err?.code!=='permission-denied')fechar('validacao')}));
      }
      return ()=>parar.splice(0).forEach(f=>f());
    };
