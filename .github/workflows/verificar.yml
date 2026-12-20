@@ -178,7 +178,7 @@ jobs:
              assert p.locator('#romAlternativo i').count()==5 and p.locator('#romAlternativo').is_visible()
              p.evaluate("window.app.resumoConsulta([],Date.now())")
              assert 'Nenhum romaneio' in p.locator('#romRecado').inner_text()
-             p.evaluate("window.gestaoObras.indicadoresEngenharia=async()=>{throw Error()}")
+             p.evaluate("()=>{window.gestaoObras.indicadoresEngenharia=async()=>{throw Error()}}")
              p.locator('#romAtualizar').click()
              assert 'indisponível' in p.locator('#romRecado').inner_text()
              assert not p.locator('nav [data-section=relatorio]').first.is_visible()
