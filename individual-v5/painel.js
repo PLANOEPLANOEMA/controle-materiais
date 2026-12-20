@@ -309,13 +309,13 @@ function abrir(api){
      tipo==='obra'?'Todos perderão o acesso a esta obra. Os dados e vínculos ficarão preservados na lixeira.':
      tipo==='reserva'?'O pré-cadastro deixará de liberar a aprovação. Você poderá restaurá-lo na lixeira.':
      'Esta pessoa perderá o acesso a todas as obras. A conta de autenticação e o histórico serão preservados.';
-   if(d.open)d.close();
+   // Ao restaurar, mantenha o mesmo diálogo aberto para evitar um evento de fechamento tardio.
    d.innerHTML=`<form><h2>${acao}?</h2><strong>${esc(item.nome)}</strong><small>${esc(item.codigo||item.email)}</small>
    <p>${efeito}</p><label>Sua senha de Administrador Geral<input name="senha" type="password" required autocomplete="current-password"></label>
    <output role="alert"></output><div class="acoes">${bot('cancelar','Cancelar')}<button type="submit" class="${volta?'forte':'confirmar-perigo'}">${acao}</button></div></form>`;
    const form=d.querySelector('form'),campo=form.elements.senha;
    d.oncancel=e=>{if(espera)e.preventDefault()};
-   d.addEventListener('close',()=>{campo.value='';d.oncancel=null},{once:true});
+   d.onclose=()=>{if(!d.open){campo.value='';d.oncancel=null;d.onclose=null}};
    form.onsubmit=async e=>{
      e.preventDefault();if(espera||!d.open||!gerencia()||!campo.value)return;
      espera=true;
@@ -329,7 +329,8 @@ function abrir(api){
      }catch{form.querySelector('output').textContent='Não foi possível confirmar. Confira a senha ou atualize o painel.';campo.focus()}
      finally{espera=false;enviar.disabled=false}
    };
-   d.showModal();campo.focus();
+   if(!d.open)d.showModal();
+   d.scrollTop=0;campo.focus();
  }
  function editar(tipo,item={},pre=''){
   const o=tipo==='obra',criar=!item.id,d=$('dialog');
