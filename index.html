@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="pt-BR"><head><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' https://www.gstatic.com/firebasejs/10.12.4/ https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js 'sha256-debjnT+nk4OsO4sDp3hzkCRkMuWZP1/aDQ+lfnU23RM=' 'sha256-huipYZhfSzCTvV3til5zf6m6R5WM4qt7yl7Ib9xqM5Q=' 'sha256-7B+uoJ138VkOHp4O3nKr7nKfxEHb86/AKA6J0J3jCSw='; script-src-attr 'none'; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebaseinstallations.googleapis.com; worker-src 'self' blob:; frame-src 'self' blob:"><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" /><meta name="theme-color" content="#1F3864" /><meta name="apple-mobile-web-app-capable" content="yes" /><meta name="apple-mobile-web-app-status-bar-style" content="default" /><meta name="apple-mobile-web-app-title" content="Controle de Materiais" /><link rel="manifest" href="./manifest.json?v=4" /><link rel="apple-touch-icon" href="./individual-v5/icone-192.png" /><title>Controle de Materiais de Empréstimo - Plano & Plano</title>
+<!DOCTYPE html><html lang="pt-BR"><head><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' https://www.gstatic.com/firebasejs/10.12.4/ https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js 'sha256-TcihsUyTDjJ0EUNlMJ6uI7LmokQee+IrZ65Tgl/cXIM=' 'sha256-sHajK8y7XKPp/SX/Dl9hASqQ7N9No0xSdTDh/rrggUI=' 'sha256-7B+uoJ138VkOHp4O3nKr7nKfxEHb86/AKA6J0J3jCSw='; script-src-attr 'none'; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebaseinstallations.googleapis.com; worker-src 'self' blob:; frame-src 'self' blob:"><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" /><meta name="theme-color" content="#1F3864" /><meta name="apple-mobile-web-app-capable" content="yes" /><meta name="apple-mobile-web-app-status-bar-style" content="default" /><meta name="apple-mobile-web-app-title" content="Controle de Materiais" /><link rel="manifest" href="./manifest.json?v=4" /><link rel="apple-touch-icon" href="./individual-v5/icone-192.png" /><title>Controle de Materiais de Empréstimo - Plano & Plano</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 <style>
@@ -411,7 +411,15 @@
       gap: 1.5rem;
       margin-bottom: 2rem;
     }
-    .chart-wrap { position: relative; height: 300px; }
+    .chart-wrap { position: relative; height: 300px; min-width:0 }
+    #visao-geral .chart-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)) }
+    #romResumo:not([hidden]) {display:flex;flex-wrap:wrap;align-items:center;gap:.7rem;justify-content:space-between;margin:.7rem 0 1rem;color:#50647c;font-size:.88rem}
+    #romAtualizar {padding:.55rem .8rem;border:1px solid #c7d9ee;border-radius:9px;background:#f3f8fe;color:var(--blue-dark);cursor:pointer;font-weight:600}
+    #romAlternativo:not([hidden]) {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:1.2rem}
+    #romAlternativo>div {overflow:auto;max-height:300px;color:#1f3864;padding:.3rem;font-size:.9rem;overflow-wrap:anywhere}
+    #romAlternativo p {margin:.9rem 0 .3rem}
+    #romAlternativo i {display:block;height:11px;border-radius:8px}
+    #romAlternativo:not([hidden])+.chart-grid {display:none}
 
     /* ── Buttons ── */
     .btn-group {
@@ -1053,7 +1061,7 @@
 </style>
 <link rel="stylesheet" href="./individual-v5/campo.css?v=29" />
 <script src="./individual-v5/eventos.js"></script>
-<script src="./individual-v5/relatorio.js?v=30e" defer></script><script src="./individual-v5/consulta.js?v=30e" defer></script><script src="./individual-v5/planilha.js?v=30e" defer></script><script src="./individual-v5/painel.js?v=31" defer></script>
+<script src="./individual-v5/relatorio.js?v=30e" defer></script><script src="./individual-v5/consulta.js?v=30e" defer></script><script src="./individual-v5/planilha.js?v=30e" defer></script><script src="./individual-v5/painel.js?v=32" defer></script>
 <style>
 #saldo-nf button[hidden],body:not([data-role="admin"]) #saldo-nf [data-editar-saldo],body:not([data-role="admin"]) #saldo-nf .saldo-actions,body:not([data-role="admin"]) #saldo-nf td[data-label="Ações"],body:not([data-role="admin"]) #saldo-nf tr th:last-child{display:none!important}
 </style><link rel="stylesheet" href="./individual-v5/mobile.css?v=android-28"><script src="./individual-v5/mobile.js?v=android-28" defer></script></head><body><!-- ── LOGIN SCREEN ── --><div id="login-screen"><div class="login-container"><div class="login-logo"><img src="./logo.png" alt="Plano & Plano" data-acao-error="1" /></div><h1 id="acesso-titulo">Controle de Materiais</h1><div class="login-signature"><span>Criação e desenvolvimento</span><strong>Gustavo Mingas</strong><small>Gestão com propósito e excelência</small></div><h2 id="titulo">Acesso individual</h2><p id="descricao">Entre com e-mail e senha.</p><form class="login-form" id="conta" autocomplete="on" method="post">
@@ -1072,16 +1080,16 @@
 <div class="linha-secundaria"><button type="button" id="instalar" aria-expanded="false" aria-controls="ajuda-app">Instalar aplicativo</button><a href="./controladoria/">Controladoria</a></div>
 <div hidden id="ajuda-app">
   <div id="app-android">
-    <a id="baixar-apk" href="./downloads/PlanoEPlano-1.0.31.apk" download="PlanoEPlano-1.0.31.apk">
+    <a id="baixar-apk" href="./downloads/PlanoEPlano-1.0.32.apk" download="PlanoEPlano-1.0.32.apk">
       <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
       <span>Baixar para Android</span>
     </a>
-    <strong>Plano&amp;Plano</strong> · Android · APK 1.0.31 · 18,1 MB
-    <p>Após baixar, abra o arquivo <b>PlanoEPlano-1.0.31.apk</b> e toque em <b>Instalar</b>. A versão 1.0.31 pode ficar ao lado da anterior. Confira as pendências antes de remover a antiga.</p>
+    <strong>Plano&amp;Plano</strong> · Android · APK 1.0.32 · 18,1 MB
+    <p>Após baixar, abra o arquivo <b>PlanoEPlano-1.0.32.apk</b> e toque em <b>Instalar</b>. A versão 1.0.32 pode ficar ao lado da anterior. Confira as pendências antes de remover a antiga.</p>
   </div>
   <div id="app-iphone"><strong>iPhone</strong><p>No Safari, toque em <b>Compartilhar</b> e depois em <b>Adicionar à Tela de Início</b>.</p></div>
 </div>
-<noscript>Ative o JavaScript para entrar.</noscript></div></div><!-- ── MAIN APP ── --><header><div class="header-content"><div class="logo-container"><img src="./logo.png" alt="Plano & Plano" data-acao-error="1" /></div><div class="header-text"><h1>Controle de Materiais</h1><p>Gestão profissional de empréstimos e estoque - Plano & Plano</p></div></div><div class="user-area" id="userArea" style="position:relative; z-index:1; text-align:right; min-width:220px;"><div id="currentUserLabel" style="font-weight:700; font-size:0.95rem;"></div><div id="currentUserRole" style="opacity:.85; font-size:0.85rem; margin-top:0.25rem;"></div><a id="controladoria-link" class="btn btn-secondary" href="./controladoria/" target="_blank" rel="noopener noreferrer" style="margin-top:0.6rem; margin-right:0.4rem; display:none; align-items:center; text-decoration:none;">Conferência NF</a><button class="btn btn-secondary" style="margin-top:0.6rem;" data-acao-click="5">Sair</button></div></header><nav id="desktopNav"><!-- Controle de Materiais --><div class="nav-section"><div class="nav-section-title">📋 Materiais</div><button data-section="materiais-obra" data-acao-click="6">Controle de Materiais</button><button data-section="entregas-materiais" data-acao-click="7">Controle de Entregas</button><button data-section="saldo-nf" data-acao-click="8">Saldo por NF</button></div><!-- Seção Controle de Romaneios --><div class="nav-section"><div class="nav-section-title">📦 Controle de Romaneios</div><button data-section="visao-geral" data-acao-click="9">Visão Geral</button><button data-section="por-empresa" data-acao-click="10">Por Empresa</button><button data-section="por-material" data-acao-click="11">Por Material</button><button data-section="registros" data-acao-click="12">Gerenciar Registros</button><button data-section="relatorio" data-acao-click="13">Relatório Visual</button></div><!-- Rastreabilidade e Relatórios --><div class="nav-section"><div class="nav-section-title">📊 Rastreabilidade & Relatórios</div><button data-section="rastreabilidade" data-acao-click="14">Rastreabilidade</button><button data-section="relatorio-dia" data-acao-click="15">Relatório do Dia</button></div></nav><button id="mobileHomeBtn" class="mobile-home-btn" data-acao-click="16">← Voltar ao início</button><main><!-- Alert ── --><div id="alert" class="alert"></div><!-- KPIs sempre visíveis --><div id="globalKpiGrid" class="kpi-grid"><div class="kpi"><div class="icon">📦</div><div class="value" id="kpiTotal">0</div><div class="label">Total de Itens</div></div><div class="kpi"><div class="icon">🏢</div><div class="value" id="kpiEmpresas">0</div><div class="label">Empresas</div></div><div class="kpi"><div class="icon">🔨</div><div class="value" id="kpiMateriais">0</div><div class="label">Tipos de Material</div></div><div class="kpi"><div class="icon">✅</div><div class="value" id="kpiConcluidos">0</div><div class="label">Concluídos</div></div></div><!-- ── VISÃO GERAL ── --><section id="visao-geral" class="active"><div class="card"><h2>📊 Resumo Geral</h2><div class="chart-grid"><div class="chart-wrap"><canvas id="chartData"></canvas></div><div class="chart-wrap"><canvas id="chartStatus"></canvas></div></div></div><div class="card" id="painelOperacionalMateriais"><h2>📦 Materiais e equipamentos em andamento</h2><p style="color:#64748b;margin:.35rem 0 0">Acompanhamento compartilhado de baixas, saldo físico e devolução de equipamentos.</p><div class="dashboard-metrics-grid"><div class="dashboard-metric"><span>Baixas confirmadas neste mês</span><strong id="dashboardBaixasMes">0</strong><small>Retiradas identificadas</small></div><div class="dashboard-metric"><span>Entradas neste mês</span><strong id="dashboardEntradasMes">0</strong><small>Entradas identificadas</small></div><div class="dashboard-metric"><span>Materiais com saldo</span><strong id="dashboardMateriaisComSaldo">0</strong><small>Quantidade acima de zero</small></div><div class="dashboard-metric"><span>Equipamentos em uso</span><strong id="dashboardEquipamentosEmUso">0</strong><small>Marcados como emprestados</small></div><div class="dashboard-metric"><span>Equipamentos concluídos</span><strong id="dashboardEquipamentosConcluidos">0</strong><small>Marcados como devolvidos</small></div><div class="dashboard-metric"><span>Equipamentos sem status</span><strong id="dashboardEquipamentosSemStatus">0</strong><small>Registros antigos a classificar</small></div></div><div class="dashboard-activity-grid"><div class="dashboard-subcard"><h3>Mais baixados neste mês</h3><div id="dashboardTopConsumo"><p class="dashboard-note">Ainda não há baixas classificadas neste mês.</p></div></div><div class="dashboard-subcard"><h3>Menores saldos atuais</h3><p class="dashboard-note" style="margin:0 0 .4rem">Ordem por quantidade; não há mínimo cadastrado.</p><div id="dashboardMenoresSaldos"><p class="dashboard-note">Nenhum material cadastrado.</p></div></div><div class="dashboard-subcard"><h3>Movimentações recentes</h3><div id="dashboardMovimentosRecentes"><p class="dashboard-note">Nenhuma movimentação registrada.</p></div></div></div><p class="dashboard-note">Movimentações antigas sem tipo continuam no histórico, mas não são classificadas automaticamente como baixa ou entrada. As novas retiradas e entradas ficam identificadas.</p></div></section><!-- ── POR EMPRESA ── --><section id="por-empresa"><div class="card"><h2>🏢 Participação por Empresa</h2><div class="progress-list" id="progressEmpresas"></div></div><div class="card"><h2>📈 Comparativo de Empresas</h2><div class="chart-wrap" style="height:320px"><canvas id="chartEmpresaBar"></canvas></div></div></section><!-- ── POR MATERIAL ── --><section id="por-material"><div class="card"><h2>🔨 Participação por Material</h2><div class="progress-list" id="progressMateriais"></div></div><div class="card"><h2>📈 Comparativo de Materiais</h2><div class="chart-wrap" style="height:300px"><canvas id="chartMaterialBar"></canvas></div></div></section><!-- ── REGISTROS ── --><section id="registros"><div class="card"><h2>📝 Gerenciar Registros</h2><div class="btn-group"><button class="btn btn-primary" data-acao-click="17">
+<noscript>Ative o JavaScript para entrar.</noscript></div></div><!-- ── MAIN APP ── --><header><div class="header-content"><div class="logo-container"><img src="./logo.png" alt="Plano & Plano" data-acao-error="1" /></div><div class="header-text"><h1>Controle de Materiais</h1><p>Gestão profissional de empréstimos e estoque - Plano & Plano</p></div></div><div class="user-area" id="userArea" style="position:relative; z-index:1; text-align:right; min-width:220px;"><div id="currentUserLabel" style="font-weight:700; font-size:0.95rem;"></div><div id="currentUserRole" style="opacity:.85; font-size:0.85rem; margin-top:0.25rem;"></div><a id="controladoria-link" class="btn btn-secondary" href="./controladoria/" target="_blank" rel="noopener noreferrer" style="margin-top:0.6rem; margin-right:0.4rem; display:none; align-items:center; text-decoration:none;">Conferência NF</a><button class="btn btn-secondary" style="margin-top:0.6rem;" data-acao-click="5">Sair</button></div></header><nav id="desktopNav"><!-- Controle de Materiais --><div class="nav-section"><div class="nav-section-title">📋 Materiais</div><button data-section="materiais-obra" data-acao-click="6">Controle de Materiais</button><button data-section="entregas-materiais" data-acao-click="7">Controle de Entregas</button><button data-section="saldo-nf" data-acao-click="8">Saldo por NF</button></div><!-- Seção Controle de Romaneios --><div class="nav-section"><div class="nav-section-title">📦 Controle de Romaneios</div><button data-section="visao-geral" data-acao-click="9">Visão Geral</button><button data-section="por-empresa" data-acao-click="10">Por Empresa</button><button data-section="por-material" data-acao-click="11">Por Material</button><button data-section="registros" data-acao-click="12">Gerenciar Registros</button><button data-section="relatorio" data-acao-click="13">Relatório Visual</button></div><!-- Rastreabilidade e Relatórios --><div class="nav-section"><div class="nav-section-title">📊 Rastreabilidade & Relatórios</div><button data-section="rastreabilidade" data-acao-click="14">Rastreabilidade</button><button data-section="relatorio-dia" data-acao-click="15">Relatório do Dia</button></div></nav><button id="mobileHomeBtn" class="mobile-home-btn" data-acao-click="16">← Voltar ao início</button><main><!-- Alert ── --><div id="alert" class="alert"></div><!-- KPIs sempre visíveis --><div id="globalKpiGrid" class="kpi-grid"><div class="kpi"><div class="icon">📦</div><div class="value" id="kpiTotal">0</div><div class="label">Total de Itens</div></div><div class="kpi"><div class="icon">🏢</div><div class="value" id="kpiEmpresas">0</div><div class="label">Empresas</div></div><div class="kpi"><div class="icon">🔨</div><div class="value" id="kpiMateriais">0</div><div class="label">Tipos de Material</div></div><div class="kpi"><div class="icon">✅</div><div class="value" id="kpiConcluidos">0</div><div class="label">Concluídos</div></div></div><!-- ── VISÃO GERAL ── --><section id="visao-geral" class="active"><div class="card"><h2>📊 Resumo Geral</h2><div id="romResumo" hidden><span id="romRecado" role="status"></span><button type="button" id="romAtualizar">Atualizar</button></div><div id="romAlternativo" hidden></div><div class="chart-grid"><div class="chart-wrap"><canvas id="chartData"></canvas></div><div class="chart-wrap"><canvas id="chartStatus"></canvas></div></div></div><div class="card" id="painelOperacionalMateriais"><h2>📦 Materiais e equipamentos em andamento</h2><p style="color:#64748b;margin:.35rem 0 0">Acompanhamento compartilhado de baixas, saldo físico e devolução de equipamentos.</p><div class="dashboard-metrics-grid"><div class="dashboard-metric"><span>Baixas confirmadas neste mês</span><strong id="dashboardBaixasMes">0</strong><small>Retiradas identificadas</small></div><div class="dashboard-metric"><span>Entradas neste mês</span><strong id="dashboardEntradasMes">0</strong><small>Entradas identificadas</small></div><div class="dashboard-metric"><span>Materiais com saldo</span><strong id="dashboardMateriaisComSaldo">0</strong><small>Quantidade acima de zero</small></div><div class="dashboard-metric"><span>Equipamentos em uso</span><strong id="dashboardEquipamentosEmUso">0</strong><small>Marcados como emprestados</small></div><div class="dashboard-metric"><span>Equipamentos concluídos</span><strong id="dashboardEquipamentosConcluidos">0</strong><small>Marcados como devolvidos</small></div><div class="dashboard-metric"><span>Equipamentos sem status</span><strong id="dashboardEquipamentosSemStatus">0</strong><small>Registros antigos a classificar</small></div></div><div class="dashboard-activity-grid"><div class="dashboard-subcard"><h3>Mais baixados neste mês</h3><div id="dashboardTopConsumo"><p class="dashboard-note">Ainda não há baixas classificadas neste mês.</p></div></div><div class="dashboard-subcard"><h3>Menores saldos atuais</h3><p class="dashboard-note" style="margin:0 0 .4rem">Ordem por quantidade; não há mínimo cadastrado.</p><div id="dashboardMenoresSaldos"><p class="dashboard-note">Nenhum material cadastrado.</p></div></div><div class="dashboard-subcard"><h3>Movimentações recentes</h3><div id="dashboardMovimentosRecentes"><p class="dashboard-note">Nenhuma movimentação registrada.</p></div></div></div><p class="dashboard-note">Movimentações antigas sem tipo continuam no histórico, mas não são classificadas automaticamente como baixa ou entrada. As novas retiradas e entradas ficam identificadas.</p></div></section><!-- ── POR EMPRESA ── --><section id="por-empresa"><div class="card"><h2>🏢 Participação por Empresa</h2><div class="progress-list" id="progressEmpresas"></div></div><div class="card"><h2>📈 Comparativo de Empresas</h2><div class="chart-wrap" style="height:320px"><canvas id="chartEmpresaBar"></canvas></div></div></section><!-- ── POR MATERIAL ── --><section id="por-material"><div class="card"><h2>🔨 Participação por Material</h2><div class="progress-list" id="progressMateriais"></div></div><div class="card"><h2>📈 Comparativo de Materiais</h2><div class="chart-wrap" style="height:300px"><canvas id="chartMaterialBar"></canvas></div></div></section><!-- ── REGISTROS ── --><section id="registros"><div class="card"><h2>📝 Gerenciar Registros</h2><div class="btn-group"><button class="btn btn-primary" data-acao-click="17">
 ➕ Novo Registro
 </button><button class="btn btn-success" data-acao-click="18">
 💾 Exportar CSV
@@ -1153,7 +1161,7 @@
         <button value="cancel" formnovalidate>Cancelar</button>
       </form>
     </dialog>
-    <script src="./individual-v5/campo.js?v=30" defer></script>
+    <script src="./individual-v5/campo.js?v=32" defer></script>
     <div id="campo-nav" aria-label="Acesso rápido"></div>
     <!-- Firebase bridge -->
 <script type="module">
@@ -1190,10 +1198,10 @@
     escutarMudancasEquipamentosLocacao,
     resolverImagemAnexoDaNuvem,
     excluirImagemAnexoDaNuvem
-  } from "./individual-v5/firebase-controle-usuarios.js?v=31";
+  } from "./individual-v5/firebase-controle-usuarios.js?v=32";
 
   import * as acessoSeguro from './individual-v5/acesso.js?v=31';
-  import * as gestaoObras from './individual-v5/gestao.js?v=31';
+  import * as gestaoObras from './individual-v5/gestao.js?v=32';
   window.gestaoObras = gestaoObras;
   window.acessoSeguro = acessoSeguro;
   window.__fb = {
@@ -1348,18 +1356,21 @@ const auth = {
     return ({ admin: 'Administrador', engenharia: 'Engenharia', go: 'GO', almoxarife: 'Almoxarife' })[role] || role;
   },
 
+  consultaRomaneios(s=window.currentUser) {
+    return s?.role==='engenharia'||s?.supervisao===true;
+  },
   aplicarPermissoes(sessao) {
     const role = sessao?.role || '';
     document.body.dataset.role = role;
     document.getElementById('currentUserLabel').textContent = `Usuário: ${sessao.nome}`;
     document.getElementById('currentUserRole').textContent = `Perfil: ${sessao.supervisao ? "Supervisor · Administração da obra" : this.roleLabel(role)}`;
 
-    const permitidas = {
+    const permitidas = ({
       admin: ['visao-geral','por-empresa','por-material','registros','materiais-obra','saldo-nf','rastreabilidade','relatorio','relatorio-dia','entregas-materiais'],
       almoxarife: ['visao-geral','por-empresa','por-material','registros','materiais-obra','saldo-nf','rastreabilidade','relatorio','relatorio-dia','entregas-materiais'],
       go: ['visao-geral','materiais-obra','saldo-nf','rastreabilidade','relatorio','relatorio-dia','entregas-materiais'],
       engenharia: ['visao-geral','registros','materiais-obra','saldo-nf','relatorio-dia','entregas-materiais']
-    }[role] || ['relatorio-dia'];
+    }[role] || ['relatorio-dia']).filter(id=>!this.consultaRomaneios(sessao)||!['por-empresa','por-material','relatorio'].includes(id));
 
     document.querySelectorAll('nav button').forEach((btn) => {
       const section = btn.dataset.section;
@@ -1378,7 +1389,7 @@ const auth = {
     });
 
     const resetBtn=document.getElementById('btnResetarRomaneios');
-    if(resetBtn)resetBtn.style.display=role==='admin'?'inline-flex':'none';
+    if(resetBtn)resetBtn.style.display=role==='admin'&&!this.consultaRomaneios(sessao)?'inline-flex':'none';
     if(role==='engenharia'){const formEntrega=document.getElementById('entregaFormCard'),formEquipamento=document.getElementById('equipamentoFormCard');if(formEntrega)formEntrega.style.display='none';if(formEquipamento)formEquipamento.style.display='none';if(window.appEntregasMateriais)window.appEntregasMateriais.editandoId=null;if(window.appEquipamentosLocacao)window.appEquipamentosLocacao.editandoId=null;}
     const firstBtn=[...document.querySelectorAll('nav button')].find(btn=>btn.dataset.section==='visao-geral'&&btn.style.display!=='none')||[...document.querySelectorAll('nav button')].find(btn=>btn.style.display!=='none');
     if (firstBtn) {
@@ -1399,7 +1410,7 @@ const auth = {
     window.campoAtivar?.(sessao,auth,app,cacheUsuario);
     floorRooms.init();
     if (auth.pode('ver_romaneios')) app.init();
-    else if(sessao.role==='engenharia')window.gestaoObras.indicadoresEngenharia().catch(()=>{});
+    else if(this.consultaRomaneios(sessao))app.carregarResumoConsulta();
     appMateriais.init();
     appEntregasMateriais.init();
     appSaldoNF.init();
@@ -1408,6 +1419,7 @@ const auth = {
   },
 
   pode(acao) {
+    if(this.consultaRomaneios()&&['ver_romaneios','editar_emprestimos'].includes(acao))return false;
     const role = window.currentUser?.role || '';
     const mapa = {
       admin: ['excluir_baixa_kit','ver_romaneios','editar_emprestimos','editar_materiais','deletar_materiais','gerenciar_kits_materiais','registrar_retirada','ver_rastreabilidade','ver_relatorio_dia','excluir_rastreabilidade','ver_relatorio_completo','ver_predio_3d','gerenciar_grupos_materiais','gerenciar_entregas_materiais'],
@@ -2031,6 +2043,7 @@ const app = {
   },
 
   async salvarDados() {
+    if(!auth.pode('editar_emprestimos'))return false;
     const snapshot=this.dados.map(r=>({...r}));
     try{cacheUsuario.setItem(this.STORAGE_KEY,JSON.stringify(snapshot));}catch(e){console.warn('Falha no cache local:',e);}
     if(this._isApplyingRemote||!window.__fb?.salvarNaNuvem)return false;
@@ -2057,7 +2070,7 @@ const app = {
   },
 
   showSection(id, btn) {
-    if(id==='registros'&&window.currentUser?.role==='engenharia'){
+    if(id==='registros'&&auth.consultaRomaneios()){
       return window.gestaoObras.verRegistros().catch(()=>app.mostrarAlerta('Consulta indisponível. A gerência pode atualizar os romaneios no Painel Geral.','warning'));
     }
     if(['por-empresa','por-material','registros','relatorio'].includes(id)&&!auth.pode('ver_romaneios')){app.mostrarAlerta('Seu perfil não tem acesso às telas de romaneio.','error');id='visao-geral';btn=document.querySelector('nav button[data-section="visao-geral"]');}
@@ -2236,21 +2249,68 @@ const app = {
     });
   },
 
-  atualizarGraficos() {
-    if (!document.getElementById('chartData')) return;
+  async carregarResumoConsulta() {
+    const sessao=window.currentUser;
+    if(!auth.consultaRomaneios(sessao)||!sessao.obra)return;
+    const botao=document.getElementById('romAtualizar');
+    if(botao.disabled)return;
+    botao.onclick=()=>this.carregarResumoConsulta();
+    botao.disabled=true;
+    this.resumoConsulta(null,null,'Carregando romaneios…');
+    try{await window.gestaoObras.indicadoresEngenharia()}
+    catch{if(sessao===window.currentUser)this.resumoConsulta(null,null,'Resumo indisponível. Confira a conexão ou solicite a atualização no Painel Geral.')}
+    finally{botao.disabled=false}
+  },
 
-    const porEmpresa  = this.agrupar('empresa');
-    const porMaterial = this.agrupar('material');
-    const total = this.dados.reduce((s, d) => s + d.quantidade, 0);
+  resumoConsulta(linhas,quando,recado) {
+    if(!auth.consultaRomaneios())return;
+    document.getElementById('romResumo').hidden=false;
+    const msg=document.getElementById('romRecado'),alt=document.getElementById('romAlternativo');
+    alt.replaceChildren();alt.hidden=false;
+    for(const nome of ['data','status']){this.charts[nome]?.destroy();delete this.charts[nome]}
+    if(!linhas?.length){msg.textContent=recado||'Nenhum romaneio registrado nesta obra.';return}
+    msg.textContent='Romaneios da obra · Atualizado em '+new Date(quando).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'});
+    const dados=linhas.map(r=>({data:r.data||'Sem data',empresa:r.empresa||'Sem empresa',status:r.status,quantidade:r.quantidade??0}));
+    alt.hidden=true;
+    try{this.atualizarGraficos(dados,true)}
+    catch{
+      // Mantém a leitura mesmo se a biblioteca de gráficos não carregar na rede da obra.
+      alt.hidden=false;
+      const volumes=new Map(),situacoes=new Map([['Em Aberto',0],['Parcial',0],['Concluído',0]]);
+      for(const r of dados){
+        const chave=r.data+' – '+r.empresa;
+        volumes.set(chave,(volumes.get(chave)||0)+r.quantidade);
+        situacoes.set(r.status,(situacoes.get(r.status)||0)+1);
+      }
+      const barras=(titulo,valores,cores)=>{
+        const bloco=document.createElement('div'),cab=document.createElement('strong');
+        cab.textContent=titulo;bloco.append(cab);
+        const maior=[...valores.values()].reduce((a,b)=>Math.max(a,b),1);
+        let pos=0;
+        for(const [rotulo,n] of valores){
+          const legenda=document.createElement('p'),barra=document.createElement('i');
+          legenda.textContent=rotulo+' · '+n.toLocaleString('pt-BR');
+          barra.style.background=cores[pos++%cores.length];barra.style.width=Math.max(0,n/maior*100)+'%';
+          bloco.append(legenda,barra);
+        }
+        alt.append(bloco);
+      };
+      barras('Itens por data e empresa',volumes,this.CORES);
+      barras('Romaneios por situação',situacoes,['#E84545','#F5A623','#27AE60','#64748b']);
+    }
+  },
+
+  atualizarGraficos(dados=this.dados,consulta=false) {
+    if (!document.getElementById('chartData')) return;
 
     Object.values(this.charts).forEach(c => c?.destroy?.());
     this.charts = {};
 
-    const porData = this.dados.reduce((acc, d) => {
+    const porData = dados.reduce((acc, d) => {
       const key = `${d.data} – ${d.empresa}`;
       acc[key] = (acc[key] || 0) + d.quantidade;
       return acc;
-    }, {});
+    }, Object.create(null));
 
     this.charts.data = new Chart(document.getElementById('chartData'), {
       type: 'bar',
@@ -2268,23 +2328,30 @@ const app = {
     });
 
     const statusCounts = {
-      'Em Aberto': this.dados.filter(d => d.status === 'Em Aberto').length,
-      'Parcial': this.dados.filter(d => d.status === 'Parcial').length,
-      'Concluído': this.dados.filter(d => d.status === 'Concluído').length
+      'Em Aberto': dados.filter(d => d.status === 'Em Aberto').length,
+      'Parcial': dados.filter(d => d.status === 'Parcial').length,
+      'Concluído': dados.filter(d => d.status === 'Concluído').length
     };
 
+    const semStatus=dados.length-Object.values(statusCounts).reduce((a,b)=>a+b,0);
+    if(consulta&&semStatus)statusCounts['Sem status']=semStatus;
     this.charts.status = new Chart(document.getElementById('chartStatus'), {
       type: 'doughnut',
       data: {
         labels: Object.keys(statusCounts),
         datasets: [{
           data: Object.values(statusCounts),
-          backgroundColor: ['#E84545', '#F5A623', '#27AE60'],
+          backgroundColor: ['#E84545', '#F5A623', '#27AE60', '#64748b'],
           borderRadius: 8
         }]
       },
       options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
     });
+
+    if(consulta)return;
+    const porEmpresa  = this.agrupar('empresa');
+    const porMaterial = this.agrupar('material');
+    const total = this.dados.reduce((s, d) => s + d.quantidade, 0);
 
     this.charts.empresaBar = new Chart(document.getElementById('chartEmpresaBar'), {
       type: 'bar',
@@ -2461,7 +2528,7 @@ const app = {
   },
 
   async resetarDados(){
-    if(window.currentUser?.role!=='admin')return this.mostrarAlerta('Somente o Administrador pode resetar os romaneios.','error');
+    if(window.currentUser?.role!=='admin'||!auth.pode('editar_emprestimos'))return this.mostrarAlerta('Somente o Administrador pode resetar os romaneios.','error');
     if(!confirm('Tem certeza que deseja resetar TODOS os dados para o padrão inicial? Esta ação não pode ser desfeita!'))return;
     if(!await auth.confirmarAdmin('restaurar os romaneios'))return;
     const modelo=await window.__fb.modeloRomaneios().catch(()=>null);
