@@ -1,4 +1,4 @@
-package com.plano.controlemateriais.painel;
+package com.plano.controlemateriais.gestao;
 
 import android.app.Activity;
 import android.content.Intent;
