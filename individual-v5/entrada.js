@@ -68,15 +68,18 @@ form.addEventListener('submit',async e=>{
       finally{await authAPI.signOut(auth)}
       return;
     }
+    el('login-screen').dataset.entrada='aguarde';
+    aviso(gestao?'Abrindo o Painel Geral…':'Verificando seu acesso à obra…');
     const task=mod.entrar('obra',mail,senha.value);limpar();
     const ativo=await task;
-    if(ativo){window.auth.mostrarApp(ativo)}
+    if(!ativo)throw Error();
+    window.auth.mostrarApp(ativo);
   }catch(err){
-    const respostas={equipe:'Use a entrada do Controle de Materiais. O Painel Geral é reservado à gerência e supervisão.',semObra:'Nenhuma obra ativa vinculada à sua conta. Consulte a gerência geral.',pendente:'Pedido registrado. Aguarde a aprovação do administrador geral.',recusada:'Acesso recusado. Entre em contato com o administrador geral.',cancelada:'Solicitação cancelada.',provisionar:'E-mail verificado. A liberação do painel ainda está pendente. Não crie outra conta.'};
+    const respostas={rede:'Não foi possível confirmar o acesso pela rede. Confira a conexão e tente novamente.',equipe:'Use a entrada do Controle de Materiais. O Painel Geral é reservado à gerência e supervisão.',semObra:'Nenhuma obra ativa vinculada à sua conta. Consulte a gerência geral.',pendente:'Pedido registrado. Aguarde a aprovação do administrador geral.',recusada:'Acesso recusado. Entre em contato com o administrador geral.',cancelada:'Solicitação cancelada.',provisionar:'E-mail verificado. A liberação do painel ainda está pendente. Não crie outra conta.'};
     if(err.pedido==='verificar'){trocar('verificar');aviso('Antes de entrar, confirme o e-mail. Se necessário, solicite outro link.');return}
     const limite=err.code==='auth/too-many-requests';
     aviso(respostas[err.pedido]||(limite?'Aguarde alguns minutos antes de tentar outra vez.':modo==='criar'?'Se já tem conta, volte ao login e entre para solicitar acesso. Confira o e-mail ou recupere a senha.':'Acesso não confirmado. Confira os dados e a conexão.'),true);
-  }finally{limpar();definirBusy(false)}
+  }finally{limpar();delete el('login-screen').dataset.entrada;definirBusy(false)}
 });
 async function iniciar(){
  if(!window.isSecureContext||window.top!==window.self)throw Error();
@@ -89,5 +92,18 @@ async function iniciar(){
  const cadastro=window.location?.hash==='#primeiro-acesso';
  if(cadastro)window.history.replaceState(null,'',window.location.pathname+window.location.search);
  definirBusy(false);trocar(cadastro?'criar':'entrar');
+ try{
+   const avisos={
+    perfil:'Seu acesso foi atualizado. Entre novamente para conferir as obras liberadas.',
+    conta:'A conta conectada mudou ou foi desconectada. Entre novamente.',
+    obra:'Uma obra deixou de estar disponível para sua conta. Entre novamente.',
+    tempo:'Sua sessão expirou. Entre novamente.',
+    validacao:'Não foi possível manter a verificação de acesso. Confira sua conexão e entre novamente.',
+    acesso:'A sessão foi encerrada por segurança. Entre novamente.'
+   };
+   const k='motivo-saida-obra',motivo=window.sessionStorage?.getItem(k);
+   window.sessionStorage?.removeItem(k);
+   if(!cadastro&&Object.hasOwn(avisos,motivo))aviso(avisos[motivo],true);
+ }catch{}
 }
 iniciar().catch(()=>aviso('Não foi possível conectar ao serviço de acesso. Atualize a página ou tente em outra rede.',true));

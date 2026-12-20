@@ -1,4 +1,4 @@
-import { app, atual } from "./acesso.js?v=31";
+import { app, atual } from "./acesso.js?v=33";
 
 import {
   serverTimestamp, getDocFromServer, getFirestore, doc, setDoc, getDoc, onSnapshot, deleteDoc, runTransaction

@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="pt-BR"><head><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' https://www.gstatic.com/firebasejs/10.12.4/ https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js 'sha256-TcihsUyTDjJ0EUNlMJ6uI7LmokQee+IrZ65Tgl/cXIM=' 'sha256-sHajK8y7XKPp/SX/Dl9hASqQ7N9No0xSdTDh/rrggUI=' 'sha256-7B+uoJ138VkOHp4O3nKr7nKfxEHb86/AKA6J0J3jCSw='; script-src-attr 'none'; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebaseinstallations.googleapis.com; worker-src 'self' blob:; frame-src 'self' blob:"><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" /><meta name="theme-color" content="#1F3864" /><meta name="apple-mobile-web-app-capable" content="yes" /><meta name="apple-mobile-web-app-status-bar-style" content="default" /><meta name="apple-mobile-web-app-title" content="Controle de Materiais" /><link rel="manifest" href="./manifest.json?v=4" /><link rel="apple-touch-icon" href="./individual-v5/icone-192.png" /><title>Controle de Materiais de Empréstimo - Plano & Plano</title>
+<!DOCTYPE html><html lang="pt-BR"><head><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' https://www.gstatic.com/firebasejs/10.12.4/ https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js 'sha256-sTAa54x50XNCTbOiEV56cd5IAa7S9z4yZZnBXrTwx3w=' 'sha256-iWnNWSuVI4AuzCnaO0w5/mL54f1OCcuaQBPtCPOjWQE=' 'sha256-7B+uoJ138VkOHp4O3nKr7nKfxEHb86/AKA6J0J3jCSw='; script-src-attr 'none'; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebaseinstallations.googleapis.com; worker-src 'self' blob:; frame-src 'self' blob:"><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" /><meta name="theme-color" content="#1F3864" /><meta name="apple-mobile-web-app-capable" content="yes" /><meta name="apple-mobile-web-app-status-bar-style" content="default" /><meta name="apple-mobile-web-app-title" content="Controle de Materiais" /><link rel="manifest" href="./manifest.json?v=4" /><link rel="apple-touch-icon" href="./individual-v5/icone-192.png" /><title>Controle de Materiais de Empréstimo - Plano & Plano</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 <style>
@@ -42,6 +42,9 @@
       z-index: 9999;
       padding: 1rem;
     }
+    #login-screen[data-entrada] .login-container > :not(.login-logo,#acesso-titulo,#conta),
+    #login-screen[data-entrada] #conta > :not(#aviso) { display:none!important }
+    #login-screen[data-entrada] #aviso {display:block;text-align:center;font-size:1rem}
     #login-screen.hidden {
       display: none;
     }
@@ -1080,12 +1083,12 @@
 <div class="linha-secundaria"><button type="button" id="instalar" aria-expanded="false" aria-controls="ajuda-app">Instalar aplicativo</button><a href="./controladoria/">Controladoria</a></div>
 <div hidden id="ajuda-app">
   <div id="app-android">
-    <a id="baixar-apk" href="./downloads/PlanoEPlano-1.0.32.apk" download="PlanoEPlano-1.0.32.apk">
+    <a id="baixar-apk" href="./downloads/PlanoEPlano-1.0.33.apk" download="PlanoEPlano-1.0.33.apk">
       <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
       <span>Baixar para Android</span>
     </a>
-    <strong>Plano&amp;Plano</strong> · Android · APK 1.0.32 · 18,1 MB
-    <p>Após baixar, abra o arquivo <b>PlanoEPlano-1.0.32.apk</b> e toque em <b>Instalar</b>. A versão 1.0.32 pode ficar ao lado da anterior. Confira as pendências antes de remover a antiga.</p>
+    <strong>Plano&amp;Plano</strong> · Android · APK 1.0.33 · 18,1 MB
+    <p>Após baixar, abra o arquivo <b>PlanoEPlano-1.0.33.apk</b> e toque em <b>Instalar</b>. A versão 1.0.33 pode ficar ao lado da anterior. Confira as pendências antes de remover a antiga.</p>
   </div>
   <div id="app-iphone"><strong>iPhone</strong><p>No Safari, toque em <b>Compartilhar</b> e depois em <b>Adicionar à Tela de Início</b>.</p></div>
 </div>
@@ -1198,10 +1201,10 @@
     escutarMudancasEquipamentosLocacao,
     resolverImagemAnexoDaNuvem,
     excluirImagemAnexoDaNuvem
-  } from "./individual-v5/firebase-controle-usuarios.js?v=32";
+  } from "./individual-v5/firebase-controle-usuarios.js?v=33";
 
-  import * as acessoSeguro from './individual-v5/acesso.js?v=31';
-  import * as gestaoObras from './individual-v5/gestao.js?v=32';
+  import * as acessoSeguro from './individual-v5/acesso.js?v=33';
+  import * as gestaoObras from './individual-v5/gestao.js?v=33';
   window.gestaoObras = gestaoObras;
   window.acessoSeguro = acessoSeguro;
   window.__fb = {
@@ -1239,7 +1242,7 @@
     excluirImagemAnexoDaNuvem
   };
   window.dispatchEvent(new Event('firebase-ready'));
-  import('./individual-v5/entrada.js?v=cadastro-31').catch(()=>{document.getElementById('aviso').textContent='Falha ao iniciar o acesso. Atualize a página.'});
+  import('./individual-v5/entrada.js?v=cadastro-33').catch(()=>{document.getElementById('aviso').textContent='Falha ao iniciar o acesso. Atualize a página.'});
 </script>
 
 <script>
@@ -1328,6 +1331,12 @@ const auth = {
     el.type = el.type === 'password' ? 'text' : 'password';
   },
   async logout() {
+    const tela=document.getElementById('login-screen');
+    if(tela.dataset.entrada==='saindo')return;
+    tela.dataset.entrada='saindo';
+    document.getElementById('conta').inert=true;
+    document.getElementById('enviar').disabled=true;
+    document.getElementById('aviso').textContent='Encerrando a sessão…';
     this.verificarSessao();
     try { await window.acessoSeguro?.sair(); } finally { location.reload(); }
   },

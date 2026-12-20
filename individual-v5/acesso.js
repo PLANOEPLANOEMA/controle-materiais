@@ -36,6 +36,16 @@ function supervisor(p) {
 }
 function vinculos(p){return Object.keys(p?.obras||{}).filter(id=>cargo(p,id));}
 
+// No seletor e no painel, o vínculo é o conjunto de pares obra/cargo.
+// A ordem das chaves de um mapa não indica uma mudança de permissão.
+function mesmosVinculos(a,b) {
+  const x=a??{},y=b??{};
+  if(typeof x!=='object'||typeof y!=='object'||Array.isArray(x)||Array.isArray(y))return false;
+  const ids=Object.keys(x);
+  return ids.length===Object.keys(y).length &&
+    ids.every(id=>Object.hasOwn(y,id)&&typeof x[id]==='string'&&x[id]===y[id]);
+}
+let encerrando=null;
 let sessao = null, ocupado = false, pararPerfil, pararConta, timer, ultimaAtividade;
 
 function permite(area, perfil) {
@@ -49,8 +59,10 @@ export function atual() {
   return sessao;
 }
 
-function revogar() {
+// Levar ao próximo carregamento só o motivo da saída, sem dados da conta.
+function revogar(motivo='acesso') {
   if (!sessao) return;
+  try { window.sessionStorage?.setItem('motivo-saida-obra',motivo); } catch {}
   if (document.body) document.body.hidden = true;
   void sair().catch(() => {});
   location.reload();
@@ -58,7 +70,7 @@ function revogar() {
 function verificarTempo() {
   const agora = Date.now();
   if (sessao && (agora - ultimaAtividade >= limite || agora - inicio >= duracaoMaxima
-      || agora < ultimaAtividade || agora < inicio)) revogar();
+      || agora < ultimaAtividade || agora < inicio)) revogar('tempo');
 }
 function atividade(event) {
   verificarTempo();
@@ -84,7 +96,9 @@ export async function sair() {
   pararConta?.();
   pararPerfil?.();
   pararConta = pararPerfil = undefined;
-  await signOut(auth);
+  if(encerrando)return encerrando;
+  encerrando=signOut(auth);
+  try { await encerrando; } finally { encerrando=null; }
 }
 
 export async function entrar(area, email, senha) {
@@ -93,16 +107,30 @@ export async function entrar(area, email, senha) {
   const sequencia = ++tentativa;
   ocupado = true;
   try {
+    if(encerrando)await encerrando;
+    if(sequencia!==tentativa)throw Error();
     const { user } = await signInWithEmailAndPassword(auth, email.trim(), senha);
     if(sequencia!==tentativa)throw Error();
     if(user.emailVerified!==true)throw Object.assign(Error(),{pedido:'verificar'});
     const ref = doc(db, 'acessos', user.uid);
-    let snap = await getDocFromServer(ref);
+    // Repetir apenas leituras interrompidas, nunca senha, decisões ou registros.
+    const lerConfirmado=async caminho=>{
+      const valido=()=>sequencia===tentativa && auth.currentUser?.uid===user.uid;
+      if(!valido())throw Error();
+      try{return await getDocFromServer(caminho)}
+      catch(e){
+        if(!valido()||!['unavailable','deadline-exceeded'].includes(e?.code))throw e;
+        await new Promise(resolve=>setTimeout(resolve,350));
+        if(!valido())throw Error();
+        return getDocFromServer(caminho);
+      }
+    };
+    let snap = await lerConfirmado(ref);
     if(area==='obra'&&window.areaLogin==='painel'&&(!snap.exists()||!(snap.data().geral===true||supervisor(snap.data()))))throw Object.assign(Error(),{pedido:'equipe'});
     if(!snap.exists() && area==='obra' && window.gestaoObras && sequencia===tentativa) {
       const resultado=await window.gestaoObras.solicitarCadastro(user);
       if(['pendente','recusada','cancelada'].includes(resultado))throw Object.assign(Error(),{pedido:resultado});
-      snap=await getDocFromServer(ref);
+      snap=await lerConfirmado(ref);
     }
     const perfil = snap.exists() && snap.data();
     if(!perfil?.email || perfil.email!==user.email)throw new Error('Identidade indisponível');
@@ -113,21 +141,21 @@ export async function entrar(area, email, senha) {
     const lista = supervisao ? Object.keys(perfil.obras) : vinculos(perfil);
     const papelIgual = (p,v) => p?.email===user.email && permite(area,p) && (area!=='obra' ||
       ((p.geral===true)===geral && supervisor(p)===supervisao && (v ? cargo(p,v)===cargo(perfil,v) :
-       JSON.stringify(p.obras||{})===JSON.stringify(perfil.obras||{}))));
+       mesmosVinculos(p.obras,perfil.obras))));
     const role = area==='obra' ? (geral?'geral':supervisao?'supervisor':'escolha') : 'controladoria';
     const nome = typeof perfil.nome === 'string' ? perfil.nome.trim().slice(0,80) : '';
     sessao = Object.freeze({ uid:user.uid, username:user.uid, nome:nome || 'Usuário', role, area, geral, obra:null });
     inicio = ultimaAtividade = Date.now();
     timer = setInterval(verificarTempo, 15000);
-    const retirar = () => { if (sequencia === tentativa) revogar(); };
+    const retirar = () => { if (sequencia === tentativa) revogar('validacao'); };
     pararConta = onAuthStateChanged(auth, u => {
       if (sequencia !== tentativa) return;
-      if (u?.uid !== user.uid || !u.emailVerified) revogar();
+      if (u?.uid !== user.uid || !u.emailVerified) revogar('conta');
     }, retirar);
     pararPerfil = onSnapshot(ref, s => {
       if (sequencia !== tentativa || s.metadata?.fromCache) return;
       const p = s.exists() && s.data();
-      if (!papelIgual(p,sessao?.obra)) revogar();
+      if (!papelIgual(p,sessao?.obra)) revogar('perfil');
     }, retirar);
     if (area==='obra') {
       const id= !geral && !supervisao && lista.length===1 ? lista[0] :
@@ -135,12 +163,12 @@ export async function entrar(area, email, senha) {
       const papel=cargo(perfil,id);
       if((supervisao&&!produto)||!papel || sequencia!==tentativa || !atual()) throw new Error();
       const local=doc(db,'obras',id);
-      const [site,conta]=await Promise.all([getDocFromServer(local),getDocFromServer(ref)]);
+      const [site,conta]=await Promise.all([lerConfirmado(local),lerConfirmado(ref)]);
       if(sequencia!==tentativa || !atual() || !site.exists() || site.data()?.ativo!==true ||
          !conta.exists() || !papelIgual(conta.data(),id)) throw new Error();
       sessao=Object.freeze({...sessao,supervisao,obra:id,obraNome:String(site.data().nome||id).slice(0,80),role:papel,varias:lista.length>1});
       pararObra=onSnapshot(local,s=>{
-        if(sequencia===tentativa && !s.metadata?.fromCache && (!s.exists() || s.data()?.ativo!==true)) revogar();
+        if(sequencia===tentativa && !s.metadata?.fromCache && (!s.exists() || s.data()?.ativo!==true)) revogar('obra');
       },retirar);
       await window.gestaoObras?.registrar?.(sessao,'entrada');
       if(sequencia!==tentativa || !atual())throw new Error();
@@ -148,7 +176,8 @@ export async function entrar(area, email, senha) {
     return sessao;
   } catch (e) {
     await sair().catch(() => {});
-    throw Object.assign(new Error('Não foi possível autorizar este acesso.'),{pedido:e?.pedido});
+    const pedido=e?.pedido||(['unavailable','deadline-exceeded','auth/network-request-failed'].includes(e?.code)?'rede':undefined);
+    throw Object.assign(new Error('Não foi possível autorizar este acesso.'),{pedido,code:e?.code==='auth/too-many-requests'?e.code:undefined});
   } finally { ocupado = false; }
 }
 
