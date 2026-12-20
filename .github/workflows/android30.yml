@@ -1,0 +1,64 @@
+name: Android estável · compilar sem chave privada
+on:
+  push:
+    branches: [android-estavel-34]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - name: Ler a versão aprovada
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Preparar o aplicativo com o site desta revisão
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/almoxarifado"
+          python3 android-ci/preparar.py "$app" montar
+          cd "$app"
+          node --version
+          npm ci --ignore-scripts --no-audit --no-fund
+          node node_modules/@capacitor/cli/bin/capacitor add android
+          python3 "$GITHUB_WORKSPACE/android-ci/preparar.py" "$app" android
+      - name: Compilar a versão Android
+        shell: bash
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          cd "$RUNNER_TEMP/almoxarifado/android"
+          # Usar o espelho de Maven Central mantido pelo Google, sem substituir o repositório Android.
+          cat > "$RUNNER_TEMP/central.gradle" <<'GRADLE'
+          allprojects { p ->
+              [p.buildscript.repositories, p.repositories].each { repos ->
+                  repos.google()
+                  repos.maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
+              }
+          }
+          GRADLE
+          bash ./gradlew -I "$RUNNER_TEMP/central.gradle" --no-daemon --max-workers=2 assembleRelease
+      - name: Alinhar, conferir identidade e limitar conteúdo da entrega
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/zipalign" -f -P 16 4 almoxarifado/android/app/build/outputs/apk/release/app-release-unsigned.apk alinhado.apk
+          "$tools/zipalign" -c -P 16 4 alinhado.apk
+          "$tools/aapt" dump badging alinhado.apk > manifesto.txt
+          grep -F "package: name='com.plano.controlemateriais.obras' versionCode='34' versionName='1.0.34'" manifesto.txt
+          grep -F "android.permission.REQUEST_INSTALL_PACKAGES" manifesto.txt
+          if grep -q "application-debuggable" manifesto.txt; then exit 1; fi
+          unzip -p alinhado.apk assets/public/obra.html | cmp - almoxarifado/www/obra.html
+          sha256sum alinhado.apk
+      - name: Transferir o APK alinhado para assinatura privada
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Android-34-alinhado
+          path: ${{ runner.temp }}/alinhado.apk
+          retention-days: 1
+          if-no-files-found: error
