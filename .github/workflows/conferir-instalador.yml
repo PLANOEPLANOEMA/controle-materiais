@@ -152,7 +152,10 @@ jobs:
             }''')
             assert not p.locator('nav [data-section=relatorio]').first.is_visible()
             if w<800:p.locator('#campo-nav [data-tela=registros]').click()
-            else:p.locator('nav [data-section=registros]').first.click()
+            else:
+             p.locator('#menuToggle').click()
+             assert not p.locator('.mobile-nav-button[data-section=relatorio]').is_visible()
+             p.locator('.mobile-nav-button[data-section=registros]').click()
             d=p.get_by_role('dialog',name='Gerenciar Registros')
             d.locator('tbody tr').first.wait_for()
             assert d.locator('details').count()==1 and d.locator('tbody tr').count()==8
