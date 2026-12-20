@@ -1,0 +1,113 @@
+name: Plano e Plano Android
+on:
+  push:
+    branches: [android-relatorios-30]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - name: Ler a versão aprovada
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Preparar o aplicativo com o site desta revisão
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/almoxarifado"
+          python3 android-ci/preparar.py "$app" montar
+          cd "$app"
+          node --version
+          npm ci --ignore-scripts --no-audit --no-fund
+          node node_modules/@capacitor/cli/bin/capacitor add android
+          python3 "$GITHUB_WORKSPACE/android-ci/preparar.py" "$app" android
+      - name: Compilar a versão Android
+        shell: bash
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          cd "$RUNNER_TEMP/almoxarifado/android"
+          # Usar o espelho de Maven Central mantido pelo Google, sem substituir o repositório Android.
+          cat > "$RUNNER_TEMP/central.gradle" <<'GRADLE'
+          allprojects { p ->
+              [p.buildscript.repositories, p.repositories].each { repos ->
+                  repos.google()
+                  repos.maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
+              }
+          }
+          GRADLE
+          bash ./gradlew -I "$RUNNER_TEMP/central.gradle" --no-daemon --max-workers=2 assembleRelease
+      - name: Assinar o piloto e validar o instalador
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP"
+          tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d -name '[0-9]*' | grep -E '/[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)"
+          arq="PlanoEPlano-1.0.30.apk"
+          mkdir entrega
+          "$tools/zipalign" -f -P 16 4 almoxarifado/android/app/build/outputs/apk/release/app-release-unsigned.apk alinhado.apk
+          chave="$RUNNER_TEMP/assinatura.p12"
+          trap 'rm -f "$chave"; unset PILOTO' EXIT
+          export PILOTO="$(openssl rand -hex 32)"
+          keytool -genkeypair -keystore "$chave" -storetype PKCS12 -alias piloto -storepass:env PILOTO -keypass:env PILOTO -keyalg RSA -keysize 3072 -dname "CN=Plano e Plano Piloto Android" -validity 3650
+          "$tools/apksigner" sign --ks "$chave" --ks-pass env:PILOTO --ks-key-alias piloto --out "entrega/$arq" alinhado.apk
+          cd entrega
+          "$tools/apksigner" verify --verbose "$arq"
+          "$tools/zipalign" -c -P 16 4 "$arq"
+          "$tools/aapt" dump badging "$arq" > "$RUNNER_TEMP/manifesto.txt"
+          grep -F "package: name='com.plano.controlemateriais.painel' versionCode='30' versionName='1.0.30'" "$RUNNER_TEMP/manifesto.txt"
+          if grep -q "application-debuggable" "$RUNNER_TEMP/manifesto.txt"; then exit 1; fi
+          unzip -p "$arq" assets/public/index.html | cmp - "$RUNNER_TEMP/almoxarifado/www/index.html"
+          unzip -p "$arq" assets/public/individual-v5/gestao.js | cmp - "$RUNNER_TEMP/almoxarifado/www/individual-v5/gestao.js"
+          for parte in obra.html individual-v5/relatorio.js individual-v5/consulta.js individual-v5/apresentacao.js individual-v5/campo.js individual-v5/fiscal.js individual-v5/painel.js controladoria/index.html controladoria/assets/index-BAt7rpWC.js; do
+            unzip -p "$arq" "assets/public/$parte" | cmp - "$RUNNER_TEMP/almoxarifado/www/$parte"
+          done
+          sha256sum "$arq" > "$arq.sha256"
+          cat "$arq.sha256"
+      - name: Entregar somente o instalador e o verificador
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: PlanoEPlano-Android-1.0.30
+          path: |
+            ${{ runner.temp }}/entrega/PlanoEPlano-1.0.30.apk
+            ${{ runner.temp }}/entrega/PlanoEPlano-1.0.30.apk.sha256
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+  preparar:
+    needs: apk
+    if: github.repository == 'PLANOEPLANOEMA/controle-materiais'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Recuperar a compilação autenticada e conferir o instalador
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n PlanoEPlano-Android-1.0.30
+          sha256sum -c PlanoEPlano-1.0.30.apk.sha256
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose PlanoEPlano-1.0.30.apk
+      - name: Guardar somente o objeto do APK verificado, sem mover a versão do site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' > "$RUNNER_TEMP/apk.json"
+          import base64, json, pathlib
+          b=pathlib.Path('PlanoEPlano-1.0.30.apk').read_bytes()
+          print(json.dumps({'encoding':'base64','content':base64.b64encode(b).decode('ascii')}))
+          PY
+          sha="$(gh api --method POST "repos/$GITHUB_REPOSITORY/git/blobs" --input "$RUNNER_TEMP/apk.json" --jq .sha)"
+          test "$sha" = "$(git hash-object PlanoEPlano-1.0.30.apk)"
+          echo "APK verificado $sha"
+
