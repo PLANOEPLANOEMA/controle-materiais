@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="pt-BR"><head><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' https://www.gstatic.com/firebasejs/10.12.4/ https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js 'sha256-O6LJSvIxQVlYAVKTE+kcORyvu7ucE7vIpDhqQvSPZb8=' 'sha256-IVZhT7tq5nP0GvhWJ+dBtjpT6KB3k8VbFdjmOoOXmrE=' 'sha256-7B+uoJ138VkOHp4O3nKr7nKfxEHb86/AKA6J0J3jCSw='; script-src-attr 'none'; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebaseinstallations.googleapis.com; worker-src 'self' blob:; frame-src 'self' blob:"><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" /><meta name="theme-color" content="#1F3864" /><meta name="apple-mobile-web-app-capable" content="yes" /><meta name="apple-mobile-web-app-status-bar-style" content="default" /><meta name="apple-mobile-web-app-title" content="Controle de Materiais" /><link rel="manifest" href="./manifest.json?v=4" /><link rel="apple-touch-icon" href="./individual-v5/icone-192.png" /><title>Controle de Materiais de Empréstimo - Plano & Plano</title>
+<!DOCTYPE html><html lang="pt-BR"><head><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' https://www.gstatic.com/firebasejs/10.12.4/ https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js 'sha256-debjnT+nk4OsO4sDp3hzkCRkMuWZP1/aDQ+lfnU23RM=' 'sha256-huipYZhfSzCTvV3til5zf6m6R5WM4qt7yl7Ib9xqM5Q=' 'sha256-7B+uoJ138VkOHp4O3nKr7nKfxEHb86/AKA6J0J3jCSw='; script-src-attr 'none'; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebaseinstallations.googleapis.com; worker-src 'self' blob:; frame-src 'self' blob:"><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" /><meta name="theme-color" content="#1F3864" /><meta name="apple-mobile-web-app-capable" content="yes" /><meta name="apple-mobile-web-app-status-bar-style" content="default" /><meta name="apple-mobile-web-app-title" content="Controle de Materiais" /><link rel="manifest" href="./manifest.json?v=4" /><link rel="apple-touch-icon" href="./individual-v5/icone-192.png" /><title>Controle de Materiais de Empréstimo - Plano & Plano</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 <style>
@@ -1053,7 +1053,7 @@
 </style>
 <link rel="stylesheet" href="./individual-v5/campo.css?v=29" />
 <script src="./individual-v5/eventos.js"></script>
-<script src="./individual-v5/relatorio.js?v=30e" defer></script><script src="./individual-v5/consulta.js?v=30e" defer></script><script src="./individual-v5/planilha.js?v=30e" defer></script><script src="./individual-v5/painel.js?v=30e" defer></script>
+<script src="./individual-v5/relatorio.js?v=30e" defer></script><script src="./individual-v5/consulta.js?v=30e" defer></script><script src="./individual-v5/planilha.js?v=30e" defer></script><script src="./individual-v5/painel.js?v=31" defer></script>
 <style>
 #saldo-nf button[hidden],body:not([data-role="admin"]) #saldo-nf [data-editar-saldo],body:not([data-role="admin"]) #saldo-nf .saldo-actions,body:not([data-role="admin"]) #saldo-nf td[data-label="Ações"],body:not([data-role="admin"]) #saldo-nf tr th:last-child{display:none!important}
 </style><link rel="stylesheet" href="./individual-v5/mobile.css?v=android-28"><script src="./individual-v5/mobile.js?v=android-28" defer></script></head><body><!-- ── LOGIN SCREEN ── --><div id="login-screen"><div class="login-container"><div class="login-logo"><img src="./logo.png" alt="Plano & Plano" data-acao-error="1" /></div><h1 id="acesso-titulo">Controle de Materiais</h1><div class="login-signature"><span>Criação e desenvolvimento</span><strong>Gustavo Mingas</strong><small>Gestão com propósito e excelência</small></div><h2 id="titulo">Acesso individual</h2><p id="descricao">Entre com e-mail e senha.</p><form class="login-form" id="conta" autocomplete="on" method="post">
@@ -1072,12 +1072,12 @@
 <div class="linha-secundaria"><button type="button" id="instalar" aria-expanded="false" aria-controls="ajuda-app">Instalar aplicativo</button><a href="./controladoria/">Controladoria</a></div>
 <div hidden id="ajuda-app">
   <div id="app-android">
-    <a id="baixar-apk" href="./downloads/PlanoEPlano-1.0.30.apk" download="PlanoEPlano-1.0.30.apk">
+    <a id="baixar-apk" href="./downloads/PlanoEPlano-1.0.31.apk" download="PlanoEPlano-1.0.31.apk">
       <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
       <span>Baixar para Android</span>
     </a>
-    <strong>Plano&amp;Plano</strong> · Android · APK 1.0.30 · 18,1 MB
-    <p>Após baixar, abra o arquivo <b>PlanoEPlano-1.0.30.apk</b> e toque em <b>Instalar</b>. A versão 1.0.30 pode ficar ao lado da anterior. Confira as pendências antes de remover a antiga.</p>
+    <strong>Plano&amp;Plano</strong> · Android · APK 1.0.31 · 18,1 MB
+    <p>Após baixar, abra o arquivo <b>PlanoEPlano-1.0.31.apk</b> e toque em <b>Instalar</b>. A versão 1.0.31 pode ficar ao lado da anterior. Confira as pendências antes de remover a antiga.</p>
   </div>
   <div id="app-iphone"><strong>iPhone</strong><p>No Safari, toque em <b>Compartilhar</b> e depois em <b>Adicionar à Tela de Início</b>.</p></div>
 </div>
@@ -1190,10 +1190,10 @@
     escutarMudancasEquipamentosLocacao,
     resolverImagemAnexoDaNuvem,
     excluirImagemAnexoDaNuvem
-  } from "./individual-v5/firebase-controle-usuarios.js?v=30";
+  } from "./individual-v5/firebase-controle-usuarios.js?v=31";
 
-  import * as acessoSeguro from './individual-v5/acesso.js?v=30';
-  import * as gestaoObras from './individual-v5/gestao.js?v=30e';
+  import * as acessoSeguro from './individual-v5/acesso.js?v=31';
+  import * as gestaoObras from './individual-v5/gestao.js?v=31';
   window.gestaoObras = gestaoObras;
   window.acessoSeguro = acessoSeguro;
   window.__fb = {
@@ -1231,7 +1231,7 @@
     excluirImagemAnexoDaNuvem
   };
   window.dispatchEvent(new Event('firebase-ready'));
-  import('./individual-v5/entrada.js?v=cadastro-5').catch(()=>{document.getElementById('aviso').textContent='Falha ao iniciar o acesso. Atualize a página.'});
+  import('./individual-v5/entrada.js?v=cadastro-31').catch(()=>{document.getElementById('aviso').textContent='Falha ao iniciar o acesso. Atualize a página.'});
 </script>
 
 <script>
@@ -1352,7 +1352,7 @@ const auth = {
     const role = sessao?.role || '';
     document.body.dataset.role = role;
     document.getElementById('currentUserLabel').textContent = `Usuário: ${sessao.nome}`;
-    document.getElementById('currentUserRole').textContent = `Perfil: ${this.roleLabel(role)}`;
+    document.getElementById('currentUserRole').textContent = `Perfil: ${sessao.supervisao ? "Supervisor · Administração da obra" : this.roleLabel(role)}`;
 
     const permitidas = {
       admin: ['visao-geral','por-empresa','por-material','registros','materiais-obra','saldo-nf','rastreabilidade','relatorio','relatorio-dia','entregas-materiais'],

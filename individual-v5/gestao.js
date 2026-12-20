@@ -1,5 +1,5 @@
 import './operacao.js?v=29';
-import { app, atual, confirmarAdmin, sair } from './acesso.js?v=30';
+import { app, atual, confirmarAdmin, sair } from './acesso.js?v=31';
 import {getAuth, createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, signOut} from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-auth.js';
 import {getFirestore, collection, doc, getDocsFromServer, getDocFromServer, runTransaction, addDoc, serverTimestamp, onSnapshot, query, limit, orderBy} from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js';
 const db=getFirestore(app), auth=getAuth(app);
@@ -90,7 +90,7 @@ const pedidoNaTela=x=>{
  return {...d,obra:d.obraAutorizada||idSolicitado(d.obra),quando:d.quando?.toMillis?.()||Number(d.quando)||0,decididoEm:d.decididoEm?.toMillis?.()||0};
 };
 async function decidir(u,item){
- if(!item.id||item.id===u.uid||typeof item.aprovar!=='boolean')throw Error();
+ if(!u?.geral||u.role!=='geral'||u.obra||atual()!==u||!item.id||item.id===u.uid||typeof item.aprovar!=='boolean')throw Error();
  const ref=doc(db,'solicitacoes',item.id),dest=doc(db,'acessos',item.id);
  await runTransaction(db,async tx=>{
    const [pedido,acesso]=await Promise.all([tx.get(ref),tx.get(dest)]);
@@ -225,7 +225,7 @@ async function moverLixeira(u,tipo,item,restaurar,senha){
  });
 }
 async function salvar(u,tipo,item,senha){
- if(!u.geral || atual()!==u || !await confirmarAdmin(senha))throw Error('Confirmação recusada.');
+ if(!u.geral || u.role!=='geral' || u.obra || atual()!==u || !await confirmarAdmin(senha))throw Error('Confirmação recusada.');
  if(tipo==='decisao')return decidir(u,item);
  const obra=tipo==='obra';
  if(!obra&&tipo!=='usuario')throw Error();
@@ -316,10 +316,42 @@ async function supervisao(u,ids,viva){
      if(!o?.ativo||o.id!==id||o.pendenteResumo||!Array.isArray(o.ausentes))throw Error();
      return o;
    };
-   window.PainelObras.abrir({u,produto:window.areaLogin==='obra',carregar:()=>carregar(),fechar,observar,paraRelatorio});
+   window.PainelObras.abrir({u,carregar:()=>carregar(),fechar,observar,paraRelatorio});
  });
 }
 export async function escolher(u,ids,viva){
+ if(u.role==='supervisor'&&window.areaLogin==='obra'){
+   // Buscar cada obra pelo vínculo, sem ler a lista geral ou depender do resumo.
+   const valida=()=>viva()&&atual()===u&&!u.geral&&!u.obra;
+   const carregarAtivas=async()=>{
+     if(!valida())throw Error();
+     const lista=await Promise.all(ids.map(async id=>{
+       if(!idObra(id))throw Error();
+       try{
+         const snap=await ler('obras',id);
+         return snap.exists()&&snap.data()?.ativo===true?obraNaTela(snap):null;
+       }catch(e){if(e?.code==='permission-denied')return null;throw e}
+     }));
+     if(!valida())throw Error();
+     return lista.filter(Boolean);
+   };
+   const obras=await carregarAtivas();
+   if(!obras.length)throw Object.assign(Error(),{pedido:'semObra'});
+   if(obras.length===1&&ids.length===1)return obras[0].id;
+   return new Promise((resolve,reject)=>{
+     let inicial=obras;
+     window.PainelObras.abrir({
+       u:{...u,role:'escolha'},produto:true,operacaoSupervisor:true,
+       carregar:async()=>{
+         const visiveis=inicial||await carregarAtivas();inicial=null;
+         if(!valida())throw Error();
+         return {obras:visiveis,usuarios:[],eventos:[]};
+       },
+       entrar:id=>valida()&&idObra(id)&&ids.includes(id)?resolve(id):reject(Error()),
+       fechar:()=>{sair().finally(()=>location.reload());reject(Error())}
+     });
+   });
+ }
  if(u.geral&&window.areaLogin==='obra'){
    const obras=(await getDocsFromServer(collection(db,'obras'))).docs.map(obraNaTela).filter(o=>o.ativo);
    if(!viva()||!obras.length)throw Error();

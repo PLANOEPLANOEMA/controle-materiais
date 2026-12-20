@@ -25,6 +25,8 @@ function cargo(p,id) {
   if (!p || p.ativo!==true || !codigoValido(id)) return null;
   if (p.geral===true) return 'admin';
   const papel=Object.hasOwn(p.obras||{},id) && p.obras[id];
+  // A sessão operacional não modifica o vínculo persistido nem concede gerência geral.
+  if(papel==='supervisor' && supervisor(p))return 'admin';
   return perfisObra.has(papel) ? papel : null;
 }
 function supervisor(p) {
@@ -107,9 +109,10 @@ export async function entrar(area, email, senha) {
     if (sequencia !== tentativa || !permite(area, perfil) || auth.currentUser?.uid !== user.uid) throw new Error();
     const geral = area==='obra' && perfil.geral===true;
     const supervisao = area==='obra' && supervisor(perfil);
+    const produto = window.areaLogin==='obra';
     const lista = supervisao ? Object.keys(perfil.obras) : vinculos(perfil);
     const papelIgual = (p,v) => p?.email===user.email && permite(area,p) && (area!=='obra' ||
-      ((p.geral===true)===geral && (v ? cargo(p,v)===cargo(perfil,v) :
+      ((p.geral===true)===geral && supervisor(p)===supervisao && (v ? cargo(p,v)===cargo(perfil,v) :
        JSON.stringify(p.obras||{})===JSON.stringify(perfil.obras||{}))));
     const role = area==='obra' ? (geral?'geral':supervisao?'supervisor':'escolha') : 'controladoria';
     const nome = typeof perfil.nome === 'string' ? perfil.nome.trim().slice(0,80) : '';
@@ -130,12 +133,12 @@ export async function entrar(area, email, senha) {
       const id= !geral && !supervisao && lista.length===1 ? lista[0] :
         await window.gestaoObras.escolher(sessao,lista,()=>sequencia===tentativa && !!atual());
       const papel=cargo(perfil,id);
-      if(!papel || sequencia!==tentativa || !atual()) throw new Error();
+      if((supervisao&&!produto)||!papel || sequencia!==tentativa || !atual()) throw new Error();
       const local=doc(db,'obras',id);
       const [site,conta]=await Promise.all([getDocFromServer(local),getDocFromServer(ref)]);
       if(sequencia!==tentativa || !atual() || !site.exists() || site.data()?.ativo!==true ||
          !conta.exists() || !papelIgual(conta.data(),id)) throw new Error();
-      sessao=Object.freeze({...sessao,obra:id,obraNome:String(site.data().nome||id).slice(0,80),role:papel,varias:lista.length>1});
+      sessao=Object.freeze({...sessao,supervisao,obra:id,obraNome:String(site.data().nome||id).slice(0,80),role:papel,varias:lista.length>1});
       pararObra=onSnapshot(local,s=>{
         if(sequencia===tentativa && !s.metadata?.fromCache && (!s.exists() || s.data()?.ativo!==true)) revogar();
       },retirar);
@@ -159,7 +162,7 @@ export async function confirmarAdmin(senha) {
     await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email, senha));
     const p = (await getDocFromServer(doc(db,'acessos',u.uid))).data();
     if (versao !== tentativa || atual() !== ativa) return false;
-    if (!u.emailVerified || p?.ativo !== true || (ativa.geral ? p.geral!==true : cargo(p,ativa.obra)!=='admin') || auth.currentUser?.uid !== u.uid) {
+    if (!u.emailVerified || p?.ativo !== true || p.email!==u.email || (!ativa.geral&&(p.geral===true||!!ativa.supervisao!==supervisor(p))) || (ativa.geral ? p.geral!==true : cargo(p,ativa.obra)!=='admin') || auth.currentUser?.uid !== u.uid) {
       revogar();
       return false;
     }
