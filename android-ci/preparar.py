@@ -22,7 +22,7 @@ def montar():
   if deps['node_modules/@capacitor/'+m]['version']!='7.6.1': raise ValueError('Confira a versão do Capacitor.')
  for f in ['package.json','package-lock.json']: shutil.copyfile(origem/f,destino/f)
  for f in ['index.html','logo.png','manifest.json']: shutil.copyfile(origem/f,web/f)
- for f in ('acesso.js campo.js entrada.js eventos.js firebase-controle-usuarios.js gestao.js mobile.js operacao.js relatorio.js consulta.js planilha.js painel.js campo.css painel.css mobile.css icone-192.png icone-512.png').split():
+ for f in ('aditivos.css aditivos.js acesso.js campo.js entrada.js eventos.js firebase-controle-usuarios.js gestao.js mobile.js operacao.js relatorio.js consulta.js planilha.js painel.js campo.css painel.css mobile.css icone-192.png icone-512.png').split():
   shutil.copyfile(origem/pasta/f,web/pasta/f)
  # Extrair somente os parâmetros públicos usados pelo SDK Web. Não executar o módulo legado.
  fb=ler(origem/'firebase-controle-usuarios.js')
@@ -131,8 +131,8 @@ def montar():
 def android():
  app=destino/'android/app'
  gradle=app/'build.gradle'
- s=mudar(ler(gradle),'versionCode 1','versionCode 35')
- s=mudar(s,'versionName "1.0"','versionName "1.0.35"')
+ s=mudar(ler(gradle),'versionCode 1','versionCode 36')
+ s=mudar(s,'versionName "1.0"','versionName "1.0.36"')
  assert app_id in s
  gravar(gradle,s)
  main=app/'src/main'
@@ -187,6 +187,6 @@ public class MainActivity extends BridgeActivity {
  for f in (main/'res').glob('mipmap-anydpi-v26/ic_launcher*.xml'):
   f.unlink()
  if not (main/'assets/public'/pasta/'entrada.js').is_file(): raise ValueError('Sincronize os arquivos do Capacitor.')
- print('Aplicativo Android 1.0.35 preparado.')
+ print('Aplicativo Android 1.0.36 preparado.')
 if __name__=='__main__':
  {'montar':montar,'android':android}[sys.argv[2]]()

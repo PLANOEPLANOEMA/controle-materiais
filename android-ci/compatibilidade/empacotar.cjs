@@ -49,7 +49,7 @@ async function gerar(){
   if(i)gravar(p(nome),classico(scripts[i][2]));
   html=html.replace(scripts[i][0],'<script '+(i?'':'defer ')+'src="./individual-v5/'+nome+'"></script>');
  }
- for(const n of ['mobile','eventos','campo','painel','relatorio','consulta','planilha']){
+ for(const n of ['aditivos','mobile','eventos','campo','painel','relatorio','consulta','planilha']){
   const f=p(n+'.js');gravar(f,classico(ler(f)));
  }
  for(const [n,url] of Object.entries(enderecos)){
