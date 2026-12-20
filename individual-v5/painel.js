@@ -56,7 +56,7 @@ function abrir(api){
      return `<article class="obra"><button class="cartao" data-a="${u.geral||supervisao?'abrir':'entrar'}" data-id="${esc(o.id)}">
       <div class="arte"><span class="codigo">${esc(o.codigo)}</span><span class="tag ${o.ativo?'':'inativo'}">${o.ativo?'Ativa':'Pausada'}</span>
       <svg viewBox="0 0 225 115" class="predios" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 111h220m-204 0V74l39-10v47m-22-2V81m12-2v31M56 81l26-5v35m-7-34V28l53-16v99m-44 0V35l36-11v87m-28-3V35m10 73V31m9 77V29m17-17 33 18v78m-27-1V30l21 11v70m-24-70 27 13m-27 4 27 12m-27 7 27 10m-27 8 27 8m3 3V61l30-10v60m-25-3V66l20-6v47m5-56 19 10v50M11 33h63M19 33l11-12h13l24 12M30 21V8l12 13M30 33v38M39 33v35m-9-35 9 13-9 11 9 11M66 34v14q5 5 0 7"/></svg></div>
-      <div class="miolo"><h3>${esc(o.nome)}</h3><small>${supervisao?'Somente consulta':esc(o.endereco||'Endereço não informado')}</small>
+      <div class="miolo"><h3>${esc(o.nome)}</h3><small>${api.operacaoSupervisor?'Administração da obra':supervisao?'Somente consulta':esc(o.endereco||'Endereço não informado')}</small>
       ${o.pendenteResumo?'<p>Resumo pendente</p>':supervisao?`<div class="numeros"><span><b>${m}</b>Materiais</span><span><b>${v}</b>Movimentações</span></div>`:u.geral&&o.ativo?`<div class="numeros"><span><b>${m}</b>Materiais</span><span><b>${d}</b>Entregas</span><span><b>${c}</b>Usuários</span></div>`:''}
       <div class="abrir">${u.geral||supervisao?'Ver obra':'Entrar na obra'} ${i('prox')}</div></div></button></article>`;
    }).join('')}</div>`:vazio('Nenhuma obra encontrada.');
@@ -113,7 +113,7 @@ function abrir(api){
    const titulo=simular?'Simular um pedido':aprovar?'Permitir entrada?':'Recusar entrada?';
    const campos=simular?`<label>Nome fictício<input name="nome" maxlength="80" required value="João de Souza"></label><label>E-mail de exemplo<input name="email" type="email" required value="joao${(dados.solicitacoes||[]).length+1}@exemplo.invalid"></label><label>Obra<select name="obra" required>${dados.obras.filter(o=>o.ativo).map(o=>`<option value="${esc(o.id)}">${rotuloObra(o)}</option>`).join('')}</select></label>`:
    `<div><b>${esc(s.nome)}</b><small>${esc(s.email)}</small><p>Pedido para ${obra?rotuloObra(obra):esc(s.obra)}.</p></div>
-   ${convite?`<div class="vinculos"><b>Supervisor · somente consulta</b>${ids.map(id=>`<div>${pegar(id)?rotuloObra(pegar(id)):esc(id)}${pegar(id)?.ativo?'':' · pausada'}</div>`).join('')}<p>Sem permissão para alterar estoque, liberar usuários ou acessar a auditoria.</p></div>`:aprovar?`<label>Obra autorizada<select name="obra" required><option value="">Selecione</option>${dados.obras.filter(o=>o.ativo).map(o=>`<option ${s.obra===o.id?'selected':''} value="${esc(o.id)}">${rotuloObra(o)}</option>`).join('')}</select></label>
+   ${convite?`<div class="vinculos"><b>Supervisor · administração das obras vinculadas</b>${ids.map(id=>`<div>${pegar(id)?rotuloObra(pegar(id)):esc(id)}${pegar(id)?.ativo?'':' · pausada'}</div>`).join('')}<p>Pode operar o Controle de Materiais nas obras selecionadas. A gestão de usuários e a auditoria permanecem restritas à gerência geral.</p></div>`:aprovar?`<label>Obra autorizada<select name="obra" required><option value="">Selecione</option>${dados.obras.filter(o=>o.ativo).map(o=>`<option ${s.obra===o.id?'selected':''} value="${esc(o.id)}">${rotuloObra(o)}</option>`).join('')}</select></label>
    <label>Cargo<select name="cargo" required><option value="">Escolha o cargo</option><option value="admin">Administração</option><option value="engenharia">Engenharia</option><option value="almoxarife">Almoxarife</option></select></label><p>A conta só terá acesso à obra que você selecionar.</p>`:'<p>A conta continuará sem acesso. A recusa ficará no histórico.</p>'}`;
    dialog.innerHTML=`<form><div class="tit"><h2>${titulo}</h2>${bot('cancelar','Fechar','x','','simples')}</div>${campos}${api.demo?'<small>Simulação com dados fictícios</small>':'<label>Confirme sua senha de administrador<input type="password" name="senha" required autocomplete="current-password"></label>'}<output role="alert"></output><div class="acoes">${bot('cancelar','Cancelar')}<button class="${simular||aprovar?'forte':'recusar'}" type="submit">${simular?'Enviar pedido':aprovar?'Confirmar acesso':'Confirmar recusa'}</button></div></form>`;
    dialog.showModal();const form=$('form');
@@ -253,7 +253,7 @@ function abrir(api){
 
  function tela(){
   if(supervisao)return resumoSupervisor();
-  if(!u.geral)return `<div class="cab"><div><h1>Escolha uma obra</h1><p>Você só verá as obras liberadas para sua conta.</p></div></div>${cards(dados.obras.filter(o=>o.ativo))}`;
+  if(!u.geral)return `<div class="cab"><div><h1>Escolha uma obra</h1><p>${api.operacaoSupervisor?'Supervisor · Administração nas obras vinculadas':'Você só verá as obras liberadas para sua conta.'}</p></div></div>${cards(dados.obras.filter(o=>o.ativo))}`;
   if(selecionada&&pegar(selecionada))return detalhe(pegar(selecionada));
   if(aba==='pedidos')return solicitacoes();
   if(aba!=='inicio')return `<div class="cab"><h1>${abas[aba]}</h1>${atalhos()}${aba==='historico'?'<small>Até 100 eventos · horário de Brasília</small>':aba==='obras'?bot('novaObra','Nova obra','plus','','forte'):`<div class="acoes">${bot('novoSupervisor','Novo supervisor','obras')}${bot('novaPessoa','Novo usuário','plus','','forte')}</div>`}</div>${filtro()}<div id="resultados" class="${aba==='obras'?'':'bloco'}">${resultados()}</div>`;
@@ -337,7 +337,7 @@ function abrir(api){
   const campo=(k,n,max=80,req=true,tipo='text',resto='')=>`<label>${n}<input name="${k}" type="${tipo}" maxlength="${max}" value="${esc(item[k])}" ${req?'required':''} ${resto}></label>`;
   const map=item.obras||{},sup=tipo==='supervisor'||ehSupervisor(item);
   const pessoa=sup?`${campo('nome','Nome completo')}${campo('email','E-mail individual',180,true,'email',criar?'':'readonly')}<h4>Obras sob supervisão</h4>
-    <p>Somente consulta dos seis módulos, sem valores financeiros, alterações ou liberação de usuários.</p>
+    <p>Consulta no Painel Geral e acesso de Administração no Controle de Materiais das obras selecionadas, incluindo saldos por NF e estornos. Sem gestão de usuários.</p>
     <div class="vinculos">${dados.obras.map(o=>`<label class="marcar"><input type="checkbox" name="obra-${esc(o.id)}" ${map[o.id]?'checked':''} ${!o.ativo&&!map[o.id]?'disabled':''}> ${rotuloObra(o)}${o.ativo?'':' · pausada'}</label>`).join('')}</div>
     ${criar?'<p>Informe o código de uma das obras ao supervisor. Ele cria a própria senha e confirma o e-mail. Você ainda precisa aprovar o pedido em Solicitações.</p>':''}`:`${campo('nome','Nome completo')}${campo('email','E-mail individual',180,true,'email',criar?'':'readonly')}<h4>Permissões por obra</h4>
     ${dados.obras.map(o=>`<label>${rotuloObra(o)}${o.ativo?'':' · pausada'}<select name="obra-${esc(o.id)}" ${!o.ativo?'disabled':''}>
