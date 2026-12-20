@@ -1,0 +1,36 @@
+    function historicoAditivo(obra, chave) {
+      return /databases/$(database)/documents/obras/$(obra)/aditivos/$(chave);
+    }
+    function acrescimo(obra,x) {
+      let antes=resource.data.dados;
+      let lista=antes.get('aditivos',[]);
+      let novos=x.dados.aditivos;
+      let a=novos[lista.size()];
+      let ref=historicoAditivo(obra,a.id);
+      let registro=getAfter(ref).data;
+      return apenas(['dados','updatedAt']) && x.updatedAt is int
+        && x.dados.diff(antes).affectedKeys().hasOnly(['aditivos'])
+        && novos is list && novos.size()==lista.size()+1 && novos==lista.concat([a])
+        && a.keys().hasOnly(['id','contratoId','valor']) && a.id.matches('rs_[0-9]+_[A-Z0-9._-]{1,48}')
+        && !exists(ref) && registro.quando==request.time && registro.uid==request.auth.uid
+        && registro.posicao==lista.size() && registro.contratoId==a.contratoId
+        && a.valor==registro.centavos / 100.0;
+    }
+    function comprovanteAditivo(obra,chave,r) {
+      let origem=destino(obra,'saldo_nf');
+      let antes=get(origem).data.dados;
+      let depois=getAfter(origem).data.dados;
+      return r.keys().hasOnly(['contratoId','indice','posicao','centavos','rs','motivo','data','uid','autor','quando'])
+        && r.uid==request.auth.uid && r.quando==request.time && r.autor==perfil().get('nome','Usuário')
+        && r.indice is int && r.indice>=0 && r.indice<antes.contratos.size()
+        && r.contratoId==antes.contratos[r.indice].id
+        && r.posicao==antes.get('aditivos',[]).size() && depois.aditivos[r.posicao].id==chave
+        && r.rs is string && r.rs.matches('[A-Z0-9][A-Z0-9._-]{0,47}') && chave=='rs_'+string(r.indice)+'_'+r.rs
+        && r.centavos is int && r.centavos>0 && r.centavos<=999999999999
+        && r.motivo is string && r.motivo.size()<=500 && r.motivo.size()>=3
+        && r.data is string && r.data.matches('[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])');
+    }
+    match /obras/{obraAditivo}/aditivos/{codigoAditivo} {
+      allow get: if gerente(obraAditivo);
+      allow create: if gerente(obraAditivo) && comprovanteAditivo(obraAditivo,codigoAditivo,request.resource.data);
+    }
