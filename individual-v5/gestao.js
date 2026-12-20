@@ -374,7 +374,7 @@ export async function escolher(u,ids,viva){
 }
 
 
-// A Engenharia só recebe o documento próprio para consulta, nunca o documento de origem.
+// Engenharia e Supervisão só recebem o documento próprio para consulta, nunca o documento de origem.
 
 const refFoto=v=>typeof v==='string'&&/^foto_romaneio_[a-zA-Z0-9_-]{1,120}_foto$/.test(v);
 function comFotos(lista,origem){
@@ -393,7 +393,8 @@ function kpis(v){
 export function verRegistros(){return lerEngenharia(true)}
 export function indicadoresEngenharia(){return lerEngenharia(false)}
 async function lerEngenharia(abrir){
- const s=atual(),ok=()=>s&&atual()===s&&s.role==='engenharia'&&!!s.obra;
+ const s=atual(),ok=()=>s&&atual()===s&&s.area==='obra'&&!!s.obra&&
+   (s.role==='engenharia'||(s.role==='admin'&&s.supervisao===true&&!s.geral));
  if(!ok())throw Error();
  if(!abrir)kpis();
  const snap=await ler('obras',s.obra,'painel','romaneios');
@@ -404,6 +405,8 @@ async function lerEngenharia(abrir){
  const totais=[romaneios.reduce((n,r)=>n+(r.quantidade??0),0),new Set(romaneios.map(r=>r.empresa).filter(Boolean)).size,
    new Set(romaneios.map(r=>r.material).filter(Boolean)).size,romaneios.filter(r=>r.status==='Concluído').length];
  kpis(totais);
+ // O mesmo documento alimenta os gráficos e a consulta, sem preencher o editor.
+ window.app?.resumoConsulta?.(romaneios,x.quando.toMillis());
  if(!abrir)return;
  const permitidas=new Set();
  romaneios.forEach((r,i)=>{
@@ -421,7 +424,7 @@ async function lerEngenharia(abrir){
  window.ConsultaObra.abrir({nome:s.obraNome,romaneios,totais,horaResumo:x.quando.toMillis()},ok,true,verFoto);
 }
 export async function atualizarRegistros(s){
- const ok=()=>s===atual()&&!!s?.obra&&['admin','almoxarife'].includes(s.role);
+ const ok=()=>s===atual()&&!!s?.obra&&!s.supervisao&&['admin','almoxarife'].includes(s.role);
  if(!ok())throw Error();
  await runTransaction(db,async tx=>{
    const destino=s.obra==='vila-emma'?doc(db,'controle','dados'):doc(db,'obras',s.obra,'controle','dados');
