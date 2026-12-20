@@ -30,7 +30,7 @@ function ambiente(){
 test('Uma consulta por hora sem envio repetido e nada de estoque ou RS na tela bloqueada',()=>{
  const e=ambiente();for(const n of [0,41,50,50,51,60,80,85,100,102]){e.hora++;e.estoque=15+n;e.gasto=n;e.ciclo();e.ciclo()}
  assert.equal(e.enviados.length,5);assert.equal(e.consultas.filter(c=>c.includes('controle/saldo_nf')).length,10);
- assert.equal(e.enviados.at(-1).message.notification.title,'Saldo esgotado');
+ assert.equal(e.enviados.at(-1).message.notification.title,'Saldo zerado');
  assert(!/bloco-privado|vila-emma|R\$|fornecedor|materialId/.test(JSON.stringify(e.enviados)));
  assert(e.consultas.every(x=>!x.includes('materiais')));
 });
@@ -38,4 +38,4 @@ test('Sem adesão, sem vínculo ou revogado não recebe',()=>{
  for(const k of ['vinculo','consentir','revogar']){const e=ambiente();e.ciclo();e[k]=!e[k];e.hora++;e.gasto=100;e.ciclo();assert.equal(e.enviados.length,0)}
 });
 test('Desativado não faz acesso externo',()=>{const e=ambiente();e.ativo=false;e.ciclo();assert.equal(e.consultas.length,0)});
-test('Passar de 100% a um saldo negativo notifica uma única vez',()=>{const e=ambiente();e.ciclo();e.hora++;e.gasto=108;e.ciclo();assert.equal(e.enviados.length,1);assert.equal(e.enviados[0].message.notification.title,'Saldo esgotado')});
+test('Passar de 100% a um saldo negativo notifica uma única vez',()=>{const e=ambiente();e.ciclo();e.hora++;e.gasto=108;e.ciclo();assert.equal(e.enviados.length,1);assert.equal(e.enviados[0].message.notification.title,'Saldo excedido')});

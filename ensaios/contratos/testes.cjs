@@ -10,10 +10,25 @@ for(const t of [50,40,20,15,0])test('Limiar exato '+t,()=>{
 });
 test('Um alerta com prioridade para esgotamento',()=>{
  const r=medir(-8,1,medir(55).estado);assert.equal(r.avisos.length,1);
- assert.deepEqual(r.avisos[0].faixas,[50,40,20,15,0]);assert.equal(r.avisos[0].titulo,'Saldo esgotado');
+ assert.deepEqual(r.avisos[0].faixas,[50,40,20,15,0]);assert.equal(r.avisos[0].titulo,'Saldo excedido');
  assert.equal(medir(-14,2,r.estado).avisos.length,0);
 });
 test('Regular e em queda sem cruzar limite',()=>{assert.deepEqual(medir(46,1,medir(49).estado).avisos,[])});
+test('Contrato anterior aos aditivos, queda direta a zero e 24 horas sem repetição',()=>{
+ const antigo=(s,h,e)=>{const d=doc(s);delete d.dados.aditivos;return ler(obra,d,e,h*hora)};
+ const inicio=antigo(85,0,null),fim=antigo(0,1,inicio.estado);
+ assert.deepEqual(fim.avisos.map(x=>x.titulo),['Saldo zerado']);
+ assert.deepEqual(fim.avisos[0].faixas,[50,40,20,15,0]);
+ let estado=fim.estado;
+ for(let h=2;h<=25;h++){const r=antigo(0,h,estado);assert.deepEqual(r.avisos,[]);estado=r.estado}
+ const recuperado=ler(obra,doc(8,8),estado,hora*26);
+ assert.deepEqual(recuperado.avisos,[]);
+ assert.deepEqual(ler(obra,doc(0,8),recuperado.estado,hora*27).avisos.map(x=>x.titulo),['Saldo zerado']);
+});
+test('Lista de aditivos corrompida não pode zerar o contrato',()=>{
+ const d=doc(0);d.dados.aditivos=null;const e=medir(12).estado;
+ assert.deepEqual(ler(obra,d,e,hora),{estado:e,avisos:[]});
+});
 test('Iniciar sem spam e preservar a montagem de todos os limites',()=>{
  let e=null;const saida=[];
  [62,54,50,49,48,40,40,27,20,15,14,0,0,-1].forEach((s,i)=>{const r=medir(s,i,e);e=r.estado;saida.push(...r.avisos.map(x=>x.faixa))});assert.deepEqual(saida,[50,40,20,15,0]);assert.deepEqual(medir(0).avisos,[]);

@@ -17,7 +17,10 @@ function emCentavos(valor){
 }
 function saldoFinanceiro(dados){
  const id=k=>typeof k==='number'&&Number.isSafeInteger(k)?String(k):typeof k==='string'?k.trim():'';
- if(!dados||![dados.contratos,dados.nfs,dados.aditivos].every(Array.isArray))return null;
+ if(!dados)return null;
+ // Antes do primeiro aditivo a obra pode ainda não ter o campo.
+ const aditivos=Object.prototype.hasOwnProperty.call(dados,'aditivos')?dados.aditivos:[];
+ if(![dados.contratos,dados.nfs,aditivos].every(Array.isArray))return null;
  const itens=new Map(),duplicados=new Set();
  for(const c of dados.contratos){
   const k=id(c&&c.id);
@@ -26,7 +29,7 @@ function saldoFinanceiro(dados){
   const inicial=emCentavos(c.valorInicial);
   itens.set(k,{inicial,total:inicial,gasto:0});
  }
- for(const a of dados.aditivos){
+ for(const a of aditivos){
   const k=id(a&&a.contratoId);if(!k)return null;
   if(!itens.has(k))continue;
   const v=emCentavos(a.valor);
@@ -65,10 +68,11 @@ function lerMudancas(obra,documento,anterior,agora){
   if(!antes)continue; // Não disparar alertas retroativos na primeira leitura.
   const faixas=LimitesContratos.filter(l=>antes.saldo*100>antes.total*l&&s.saldo*100<=s.total*l);
   if(!faixas.length)continue;
-  const faixa=faixas[faixas.length-1];
+  const faixa=faixas[faixas.length-1],zerado=s.saldo===0;
   avisos.push({obra,id,faixa,faixas,chave:JSON.stringify([obra,id,hora,faixa]),
-    titulo:faixa===0?'Saldo esgotado':'Saldo de contrato em alerta',
-    mensagem:faixa===0?'O saldo do contrato chegou a zero ou foi excedido. Abra o aplicativo para conferir.':
+    titulo:zerado?'Saldo zerado':faixa===0?'Saldo excedido':'Saldo de contrato em alerta',
+    mensagem:zerado?'O saldo do contrato chegou a zero. Abra o aplicativo para conferir.':
+     faixa===0?'O valor do contrato foi ultrapassado. Abra o aplicativo para conferir.':
      'O saldo atingiu '+faixa+'% ou menos. Confira se é necessário um aditivo.'});
  }
  return {estado:{obra,hora,registros:Array.from(registros)},avisos};
