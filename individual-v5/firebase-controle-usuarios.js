@@ -602,3 +602,42 @@ export async function conferirRetirada(chave){
  if(u!==atual()||doc.exists()&&doc.data().uid!==u.uid)throw Error();
  return doc.exists();
 }
+
+
+// O histórico privado e o acréscimo financeiro são confirmados na mesma transação.
+function autorAditivo(){
+ const s=atual();
+ if(!s||s.area!=='obra'||!s.obra||s.role!=='admin')throw Error('Acesso não permitido.');
+ return s;
+}
+function refRS(s,id){return doc(db,'obras',s.obra,'aditivos',id)}
+async function lerContratos(){
+ const s=autorAditivo(),snap=await getDocFromServer(REF_SALDO_NF());
+ if(s!==autorAditivo())throw Error();
+ const d=snap.data()?.dados||{};
+ if((d.contratos!=null&&!Array.isArray(d.contratos))||(d.aditivos!=null&&!Array.isArray(d.aditivos)))throw Error();
+ return {contratos:d.contratos||[],aditivos:d.aditivos||[],obra:s.obra};
+}
+async function historicoRS(item){
+ const s=autorAditivo(),snap=await getDocFromServer(refRS(s,item.id));
+ if(s!==autorAditivo())throw Error();
+ const d=snap.data();
+ if(!d||d.contratoId!==item.contratoId||d.centavos!==Math.round(item.valor*100))throw Error();
+ return d;
+}
+async function lancarRS(p){
+ const s=autorAditivo(),ref=REF_SALDO_NF(),id='rs_'+p.indice+'_'+p.rs;
+ const recibo=refRS(s,id);
+ if(p.obra!==s.obra||!Number.isSafeInteger(p.centavos)||p.centavos<1||p.centavos>999999999999||!/^[A-Z0-9][A-Z0-9._-]{0,47}$/.test(p.rs)||p.motivo.trim().length<3||p.motivo.length>500)throw Error();
+ return runTransaction(db,async tx=>{
+   const [snap,ja]=await Promise.all([tx.get(ref),tx.get(recibo)]);
+   if(s!==autorAditivo()||p.obra!==s.obra)throw Error();
+   if(ja.exists())throw Object.assign(Error(),{tipo:'duplicada'});
+   const salvo=snap.data(),d=salvo.dados,c=d.contratos[p.indice],antes=d.aditivos??[];
+   if(!Array.isArray(antes)||c.id!==p.contratoId||JSON.stringify([c,antes])!==p.base)throw Object.assign(Error(),{tipo:'conflito'});
+   const a={id,contratoId:c.id,valor:p.centavos/100};
+   tx.set(recibo,{contratoId:c.id,indice:p.indice,posicao:antes.length,rs:p.rs,centavos:p.centavos,uid:s.uid,autor:s.nome,quando:serverTimestamp(),data:p.data,motivo:p.motivo.trim()});
+   tx.set(ref,{...salvo,dados:{...d,aditivos:[...antes,a]},updatedAt:Math.max(Date.now(),Number(salvo.updatedAt||0)+1)});
+ });
+}
+if(typeof window!=='undefined')window.aditivosObra=Object.freeze({ler:lerContratos,historico:historicoRS,gravar:lancarRS});
