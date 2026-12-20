@@ -72,7 +72,7 @@ form.addEventListener('submit',async e=>{
     const ativo=await task;
     if(ativo){window.auth.mostrarApp(ativo)}
   }catch(err){
-    const respostas={equipe:'Use a entrada do Controle de Materiais. O Painel Geral é reservado à gerência e supervisão.',supervisao:'Sua conta é de supervisão. Entre pelo Painel Geral.',pendente:'Pedido registrado. Aguarde a aprovação do administrador geral.',recusada:'Acesso recusado. Entre em contato com o administrador geral.',cancelada:'Solicitação cancelada.',provisionar:'E-mail verificado. A liberação do painel ainda está pendente. Não crie outra conta.'};
+    const respostas={equipe:'Use a entrada do Controle de Materiais. O Painel Geral é reservado à gerência e supervisão.',semObra:'Nenhuma obra ativa vinculada à sua conta. Consulte a gerência geral.',pendente:'Pedido registrado. Aguarde a aprovação do administrador geral.',recusada:'Acesso recusado. Entre em contato com o administrador geral.',cancelada:'Solicitação cancelada.',provisionar:'E-mail verificado. A liberação do painel ainda está pendente. Não crie outra conta.'};
     if(err.pedido==='verificar'){trocar('verificar');aviso('Antes de entrar, confirme o e-mail. Se necessário, solicite outro link.');return}
     const limite=err.code==='auth/too-many-requests';
     aviso(respostas[err.pedido]||(limite?'Aguarde alguns minutos antes de tentar outra vez.':modo==='criar'?'Se já tem conta, volte ao login e entre para solicitar acesso. Confira o e-mail ou recupere a senha.':'Acesso não confirmado. Confira os dados e a conexão.'),true);
