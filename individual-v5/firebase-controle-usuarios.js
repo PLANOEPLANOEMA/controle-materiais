@@ -1,4 +1,4 @@
-import { app, atual } from "./acesso.js?v=33";
+import { app, atual, confirmarAdmin } from "./acesso.js?v=33";
 
 import {
   serverTimestamp, getDocFromServer, getFirestore, doc, setDoc, getDoc, onSnapshot, deleteDoc, runTransaction
@@ -517,6 +517,56 @@ export function escutarMudancasEquipamentosLocacao(callback) {
 }
 
 // ── CONTROLE DE SALDO POR NF ──
+// A conta que iniciou a operação deve continuar ativa na mesma obra até o fim da transação.
+function versaoNF(d={}){
+ const ordenar=v=>Array.isArray(v)?v.map(ordenar):v&&typeof v==='object'
+   ?Object.fromEntries(Object.keys(v).sort().map(k=>[k,ordenar(v[k])])):v;
+ return JSON.stringify(ordenar(['contratos','materiais','aditivos','nfs','arquivados'].map(k=>d[k]??[])));
+}
+export async function salvarFinanceiro(s,base,mudanca){
+ const ref=REF_SALDO_NF(),versao=versaoNF(base);
+ if(autorAditivo()!==s)throw Error();
+ return runTransaction(db,async tx=>{
+   const salvo=(await tx.get(ref)).data()||{},d=salvo.dados||{};
+   if(autorAditivo()!==s||versaoNF(d)!==versao)throw Error('Saldo alterado.');
+   const dados={...d,...mudanca};
+   if(!salvo.dados){dados.nfs??=[];dados.materiais??=[]}
+   tx.set(ref,{...salvo,dados,updatedAt:Math.max(Date.now(),Number(salvo.updatedAt||0)+1)});
+   return dados;
+ });
+}
+export async function excluirContratoComSenha(s,base,k,senha){
+ if(!senha||autorAditivo()!==s)return false;
+ const alvo=globalThis.Operacao.financeiro(base).linhas.find(x=>x.k===k);
+ if(!alvo)return false;
+ const pedido=doc(db,'obras',s.obra,'confirmacoesContrato',s.uid),ref=REF_SALDO_NF();
+ const chave=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+ const esperado=versaoNF(base);
+ function conferir(snap){
+   const salvo=snap.data();
+   if(autorAditivo()!==s||!salvo?.dados||versaoNF(salvo.dados)!==esperado)throw Error('Saldo alterado.');
+   return salvo;
+ }
+ await runTransaction(db,async tx=>{
+   conferir(await tx.get(ref));
+   tx.set(pedido,{chave,alvo:k,indice:alvo.i,legado:alvo.legado,quando:serverTimestamp()});
+ });
+ // auth_time tem precisão de segundos. Exigir uma autenticação posterior ao pedido.
+ await new Promise(resolve=>setTimeout(resolve,1100));
+ if(autorAditivo()!==s||!await confirmarAdmin(senha)||autorAditivo()!==s)return false;
+ senha='';
+ return runTransaction(db,async tx=>{
+   const [autorizacao,saldo]=await Promise.all([tx.get(pedido),tx.get(ref)]);
+   const salvo=conferir(saldo),d=salvo.dados;
+   if(autorizacao.data()?.chave!==chave||autorizacao.data()?.alvo!==k)throw Error('Pedido substituído.');
+   // Não reordenar índices de RS. Preservar os lançamentos originais fora dos saldos ativos.
+   const dados={...d,arquivados:[...(d.arquivados||[]),k]};
+   tx.set(ref,{...salvo,dados,updatedAt:Math.max(Date.now(),Number(salvo.updatedAt||0)+1)});
+   tx.delete(pedido);
+   return dados;
+ });
+}
+
 export async function salvarSaldoNFNaNuvem(dados,base) {
   if(atual()?.role!=='admin'||!Array.isArray(dados?.materiais)||!Array.isArray(dados?.nfs))throw Error('Saldo inválido.');
   const ref=REF_SALDO_NF(),materiais=dados.materiais,nfs=dados.nfs;
@@ -616,7 +666,8 @@ async function lerContratos(){
  if(s!==autorAditivo())throw Error();
  const d=snap.data()?.dados||{};
  if((d.contratos!=null&&!Array.isArray(d.contratos))||(d.aditivos!=null&&!Array.isArray(d.aditivos)))throw Error();
- return {contratos:d.contratos||[],aditivos:d.aditivos||[],obra:s.obra};
+ const linhas=globalThis.Operacao.financeiro(d).linhas;
+ return {contratos:linhas.map(x=>x.c),linhas,aditivos:d.aditivos||[],obra:s.obra};
 }
 async function historicoRS(item){
  const s=autorAditivo(),snap=await getDocFromServer(refRS(s,item.id));
@@ -634,7 +685,7 @@ async function lancarRS(p){
    if(s!==autorAditivo()||p.obra!==s.obra)throw Error();
    if(ja.exists())throw Object.assign(Error(),{tipo:'duplicada'});
    const salvo=snap.data(),d=salvo.dados,c=d.contratos[p.indice],antes=d.aditivos??[];
-   if(!Array.isArray(antes)||c.id!==p.contratoId||JSON.stringify([c,antes])!==p.base)throw Object.assign(Error(),{tipo:'conflito'});
+   if(d.arquivados?.includes('c:'+c.id)||!Array.isArray(antes)||c.id!==p.contratoId||JSON.stringify([c,antes])!==p.base)throw Object.assign(Error(),{tipo:'conflito'});
    const a={id,contratoId:c.id,valor:p.centavos/100};
    tx.set(recibo,{contratoId:c.id,indice:p.indice,posicao:antes.length,rs:p.rs,centavos:p.centavos,uid:s.uid,autor:s.nome,quando:serverTimestamp(),data:p.data,motivo:p.motivo.trim()});
    tx.set(ref,{...salvo,dados:{...d,aditivos:[...antes,a]},updatedAt:Math.max(Date.now(),Number(salvo.updatedAt||0)+1)});

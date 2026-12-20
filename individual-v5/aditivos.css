@@ -23,3 +23,15 @@
 #aditivosRS #mensagemRS:not(:empty),#aditivosRS output{display:block;padding:12px;border-radius:10px;font-weight:600;color:#115f55;background:#e3f5f1;margin-bottom:10px;overflow-wrap:anywhere}
 @media(max-width:480px){#aditivosRS .conteudoRS{padding:14px}#aditivosRS .valoresRS{grid-template-columns:1fr;gap:0}}
 
+
+#confirmar-admin{max-height:84vh;overflow-y:auto;overflow-wrap:anywhere}
+#confirmar-admin button[value="ok"]{background:#9f2336;color:white}
+#confirmar-admin .login-form{gap:12px}
+#saldo-nf .saldo-card .value{font-size:clamp(16px,1.5vw,22px);overflow-wrap:anywhere}
+#saldo-nf .saldo-actions{flex-wrap:wrap;gap:6px}
+#saldo-nf .saldo-status{white-space:normal}
+#saldo-nf .saldo-grid{grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr))}
+#saldo-nf .table-wrap{overflow-x:auto}
+#saldo-nf td{font-variant-numeric:tabular-nums}
+#modalSaldoMaterial .valor-info:not(:empty):not([hidden]),#modalSaldoNF .valor-info:not(:empty){display:block;background:#eef5ff;border-radius:10px;padding:.8rem;margin:.45rem 0 .9rem;color:#163a6f;line-height:1.5}
+#modalSaldoMaterial input[readonly]{background:#edf2fa;color:#375577}
