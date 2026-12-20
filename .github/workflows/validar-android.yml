@@ -1,0 +1,315 @@
+name: Testar APK Android
+on:
+  push:
+    branches: [validar-android-30]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verificar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Conferir o APK exato da versão piloto
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 36); do
+            if gh run view 50562566622 -R "$GITHUB_REPOSITORY" --json conclusion -q .conclusion | grep -q '^success$'; then break; fi
+            sleep 6
+          done
+          gh run download 50562566622 -R "$GITHUB_REPOSITORY" -n PlanoEPlano-Android-1.0.30
+          sha256sum -c PlanoEPlano-1.0.30.apk.sha256
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose PlanoEPlano-1.0.30.apk
+      - name: Iniciar emulador Android 14 e instalar
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          if [ ! -w /dev/kvm ]; then sudo setfacl -m u:"$(id -un)":rw /dev/kvm; fi
+          sdkmanager 'system-images;android-34;google_apis;x86_64' >/dev/null
+          export ANDROID_USER_HOME="$RUNNER_TEMP/android-user"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n obra -p "$ANDROID_AVD_HOME/obra.avd" -k 'system-images;android-34;google_apis;x86_64' -d pixel_5 --force
+          adb start-server
+          if [ ! -e "$ANDROID_AVD_HOME/obra.ini" ]; then
+            test -s "$ANDROID_AVD_HOME/obra.avd/config.ini"
+            printf 'avd.ini.encoding=UTF-8\npath=%s/obra.avd\ntarget=android-34\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/obra.ini"
+          fi
+          test -s "$ANDROID_AVD_HOME/obra.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds
+          "$ANDROID_HOME/emulator/emulator" -avd obra -accel on -cores 2 -memory 2048 -no-metrics -no-window -no-boot-anim -no-audio -no-snapshot -gpu swiftshader -camera-back none -camera-front none > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          pid=$!
+          trap 'tail -45 "$RUNNER_TEMP/emulator.log"' ERR
+          for i in $(seq 1 60); do
+            if ! kill -0 "$pid" 2>/dev/null; then tail -45 "$RUNNER_TEMP/emulator.log"; exit 1; fi
+            if adb devices | grep -q 'emulator-'; then break; fi
+            sleep 2
+          done
+          timeout 90 adb wait-for-device
+          timeout 200 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
+          adb shell input keyevent 82
+          adb shell wm size 1080x2400
+          adb shell wm density 340
+          adb install PlanoEPlano-1.0.30.apk
+          adb shell am start -W -n com.plano.controlemateriais.painel/.MainActivity
+      - name: Conferir login, cadastro e recuperação de senha sem enviar informações
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          adb wait-for-device
+          python3 - <<'PY'
+          import subprocess, time, re, xml.etree.ElementTree as ET
+          def adb(*args):return subprocess.check_output(['adb',*args],timeout=25)
+          def aguardar(textos,botao=None):
+              fim=time.monotonic()+65
+              while time.monotonic()<fim:
+                  try:
+                      adb('shell','uiautomator','dump','/sdcard/controle.xml')
+                      arv=ET.fromstring(adb('exec-out','cat','/sdcard/controle.xml'))
+                  except (ET.ParseError,subprocess.SubprocessError):
+                      time.sleep(2)
+                      continue
+                  itens=[(e,e.get('text','')+' '+e.get('content-desc','')+' '+e.get('hint','')) for e in arv.iter('node')]
+                  visivel=' '.join(s for _,s in itens)
+                  if not all(t in visivel for t in textos):
+                      if time.monotonic()>fim-42:adb('shell','input','swipe','510','1700','510','1030','400')
+                      time.sleep(2); continue
+                  assert 'E014' not in visivel and 'Instalar aplicativo' not in visivel
+                  if botao:
+                      possiveis=[e for e,t in itens if botao in t and e.get('enabled')=='true']
+                      if not possiveis:time.sleep(2);continue
+                      b=next((e for e in possiveis if e.get('clickable')=='true'),possiveis[-1])
+                      x,y,x2,y2=map(int,re.findall(r'\d+',b.get('bounds')))
+                      adb('shell','input','tap',str((x+x2)//2),str((y+y2)//2))
+                  print('Tela confirmada:',textos[0])
+                  return
+              if 'visivel' in locals():print('Tela de teste, sem preenchimento:',visivel[:350])
+              raise Exception('Elemento esperado não confirmado: '+textos[0])
+          aguardar(['Controle de Materiais','Painel Geral','Controladoria'],'Painel Geral')
+          aguardar(['Entrar no Painel Geral'],'Voltar ao início')
+          aguardar(['Controle de Materiais','Primeiro acesso'],'Controladoria')
+          aguardar(['Entrar na Controladoria'],'Voltar ao início')
+          aguardar(['Painel Geral','Controle de Materiais'],'Primeiro acesso')
+          aguardar(['Código da obra','Nome completo','Cadastrar e solicitar acesso'],'Voltar para o login')
+          aguardar(['Esqueci minha senha','Entrar na obra'],'Esqueci minha senha')
+          aguardar(['Recuperar senha','Enviar link'])
+          PY
+          adb emu kill
+
+  telas:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - name: Conferir o APK exato da versão piloto
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 36); do
+            if gh run view 50562566622 -R "$GITHUB_REPOSITORY" --json conclusion -q .conclusion | grep -q '^success$'; then break; fi
+            sleep 6
+          done
+          gh run download 50562566622 -R "$GITHUB_REPOSITORY" -n PlanoEPlano-Android-1.0.30
+          sha256sum -c PlanoEPlano-1.0.30.apk.sha256
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose PlanoEPlano-1.0.30.apk
+      - name: Testar os recursos do instalador com serviços locais simulados
+        run: |
+          set -euo pipefail
+          unzip -q PlanoEPlano-1.0.30.apk 'assets/public/*'
+          test -s assets/public/controladoria/ocr/lang/por.traineddata
+          grep -qF 'ocr/lang`,gzip:!1' assets/public/controladoria/assets/index-BAt7rpWC.js
+          echo 'Modelo OCR em português localizado'
+          python3 -m venv venv
+          venv/bin/pip install --disable-pip-version-check --quiet playwright==1.56.0
+          venv/bin/python - <<'PY'
+          from playwright.sync_api import sync_playwright
+          from pathlib import Path
+          import re,mimetypes,sys
+          from urllib.parse import urlparse
+          root=Path('assets/public')
+          js={'firebase-auth.js': "\nexport const inMemoryPersistence={};\nlet conta;\nexport const getAuth=()=>conta;\nexport const createUserWithEmailAndPassword=async()=>{throw Error()},sendEmailVerification=async()=>{},sendPasswordResetEmail=async()=>{};\nexport function initializeAuth(_,opt){ if(opt.persistence!==inMemoryPersistence) throw Error(); return conta={currentUser:null} }\nexport async function signInWithEmailAndPassword(a,email,senha) {\n  if(senha!=='teste-local')throw Error('Negado');\n  const uid=email.split('@')[0];\n  const user={email,uid,emailVerified:uid!=='pendente'};\n  a.currentUser=user; window.sim.uid=uid;return {user};\n}\nexport function onAuthStateChanged(a,fn){fn(a.currentUser);return ()=>{}}\nexport const EmailAuthProvider={credential:(_,s)=>s};\nexport async function reauthenticateWithCredential(u,s){if(s!=='teste-local')throw Error()}\nexport async function signOut(a) {a.currentUser=null; window.sim.uid=null;}\n", 'firebase-firestore.js': "\nexport const serverTimestamp=()=>123456;\nexport const query=x=>x,limit=x=>x,orderBy=x=>x,collection=(_,...path)=>path.join('/');\nexport const getDocsFromServer=async()=>({docs:[]}),addDoc=async(p,v)=>{if(p!=='auditoria'||v.uid!==window.sim.uid)throw Error();(window.sim.eventos??=[]).push(v)};\nexport const getFirestore=()=>({}),doc=(_,...partes)=>partes.join('/');\nfunction snapshot(p){\n const uid=p.split('/')[1];\n const perfis=['admin','almoxarife','go','engenharia','controle','inativo','pendente'];\n if(p.startsWith('obras/')&&p.split('/').length===2)return {exists:()=>true,data:()=>({ativo:true,nome:'Obra teste'}),metadata:{fromCache:false}};\n const perfil={obras:{'vila-emma':uid},ativo:uid!=='inativo',perfil:uid==='controle'?'controladoria':uid,nome:'Conta de teste',controladoria:uid==='controle'};\n const acesso=p.startsWith('acessos/');\n return {exists:()=>acesso&&perfis.includes(uid),data:()=>acesso?perfil:{},metadata:{fromCache:false}};\n}\nexport const getDocFromServer=async p=>{ if(p==='acessos/semrede')throw Error();return snapshot(p) };\nexport const getDoc=async p=>{window.sim.leituras.push(p);return snapshot(p)};\nexport const onSnapshot=(p,fn,err)=>{\n if(p.startsWith('acessos/'))window.sim.revogar=()=>fn({exists:()=>false});\n else if(p.split('/').length>2) window.sim.leituras.push(p);\n return ()=>{};\n};\nexport async function setDoc(p,data){window.sim.escritas.push(p)}\nexport const deleteDoc=setDoc;\nexport const runTransaction=async(_,fn)=>fn({get:getDoc,set:setDoc,delete:deleteDoc});\n"}
+          js['firebase-app.js']='export const initializeApp = () => ({})'
+          def handle(r):
+           u=urlparse(r.request.url)
+           if u.netloc=='android.invalid':
+            f=root/(u.path.strip('/') or 'index.html')
+            if f.is_file() and f.resolve().is_relative_to(root.resolve()):
+             return r.fulfill(path=str(f),content_type=mimetypes.guess_type(f)[0] or 'application/octet-stream')
+           elif u.netloc=='www.gstatic.com' and u.path.split('/')[-1] in js:
+            return r.fulfill(status=200,body=js[u.path.split('/')[-1]],content_type='text/javascript',headers={'Access-Control-Allow-Origin':'*'})
+           elif u.netloc in ('cdn.jsdelivr.net','cdnjs.cloudflare.com'):
+            return r.fulfill(status=200,body='/* test */',content_type='text/javascript',headers={'Access-Control-Allow-Origin':'*'})
+           return r.abort()
+          with sync_playwright() as pl:
+           browser=pl.chromium.launch(headless=True,executable_path='/usr/bin/google-chrome',args=['--disable-background-networking','--disable-dev-shm-usage'])
+           for w,h in [(390,844),(320,640),(768,1024),(844,390)]:
+            c=browser.new_context(viewport={'width':w,'height':h},is_mobile=True,has_touch=True,service_workers="block")
+            c.route('**/*',handle)
+            p=c.new_page()
+            errors=[]
+            p.on("pageerror",lambda e:errors.append(str(e)[:119]))
+            p.set_default_timeout(3800)
+            p.goto('https://android.invalid/')
+            p.screenshot(path='tela'+str(w)+'.png')
+            def checar(t):
+             p.get_by_text(t,exact=True).first.wait_for(state='visible')
+             assert p.evaluate("document.documentElement.scrollWidth<=innerWidth+1"),(t,w)
+            def tap(t):p.get_by_text(t,exact=True).first.click()
+            try:
+             checar('Painel Geral')
+             assert p.locator('a').count()==4
+             tap('Controle de Materiais')
+             checar('Entrar na obra')
+             tap('Esqueci minha senha')
+             checar('Recuperar senha')
+             tap('← Voltar ao início')
+             tap('Painel Geral')
+             checar('Entrar no Painel Geral')
+             assert not p.get_by_text('Primeiro acesso',exact=True).is_visible()
+             if w==390:p.screenshot(path='apppainel.png')
+             tap('← Voltar ao início')
+             tap('Primeiro acesso')
+             checar('Cadastrar e solicitar acesso')
+             assert p.get_by_placeholder('Digite o código da sua obra').is_visible()
+             assert 'E014' not in p.locator('body').inner_text()
+             if w==390:p.screenshot(path='appcadastro.png')
+             tap('← Voltar ao início')
+             tap('Controladoria')
+             checar('Entrar na Controladoria')
+             tap('Voltar ao início')
+             checar('Painel Geral')
+             assert not errors,errors
+             print('OK',w,h,'Início, obra, recuperação, painel, cadastro e fiscal',flush=True)
+            except Exception:
+             print('Falha em',w,p.url,errors, 'sem entradas reais',flush=True)
+             raise
+            c.close()
+           # Teste isolado. Sem autenticação real, dados da produção ou chamadas ao Firebase.
+           for w in (320,390,768,1240):
+            c=browser.new_context(viewport={'width':w,'height':844},is_mobile=w<800,has_touch=w<800,service_workers='block')
+            c.route('**/*',handle)
+            p=c.new_page()
+            p.set_default_timeout(4800)
+            p.goto('https://android.invalid/obra.html')
+            if w<800:
+             p.evaluate('''()=>{
+               document.body.classList.add('autorizado');
+               document.getElementById('login-screen').style.display='none';
+               document.querySelectorAll('.mobile-nav-button').forEach(el=>el.style.display='block');
+               const s={role:'almoxarife',obraNome:'Teste'};
+               window.campoAtivar(s,{pode:()=>true},{showSection:(id)=>window.secao=id},{getItem:()=>null})
+             }''')
+             nav=p.locator('#campo-nav')
+             nav.get_by_text('Romaneios',exact=True).click()
+             assert p.evaluate('window.secao')=='registros'
+             nav.get_by_text('Equipamentos',exact=True).click()
+             assert p.evaluate('window.secao')=='entregas-materiais'
+             assert nav.evaluate('el=>el.scrollWidth<=el.clientWidth+1'),w
+             nav.screenshot(path='tela-atalhos'+str(w)+'.png')
+            p.goto('https://android.invalid/obra.html?teste=engenharia')
+            p.evaluate('''()=>{
+              const s={uid:'teste',role:'engenharia',nome:'Equipe',obra:'alfa',obraNome:'Alfa',area:'obra'};
+              window.acessoSeguro={atual:()=>s};
+              document.body.classList.add('autorizado');
+              document.getElementById('login-screen').style.display='none';
+              document.querySelector('nav').style.display='flex';
+              window.gestaoObras={verRegistros:async()=>window.ConsultaObra.abrir({nome:'Alfa',horaResumo:Date.now(),romaneios:Array.from({length:10},(_,i)=>({material:'Água '+i,empresa:'Teste',data:'2026-12-17',horario:'09:12',quantidade:4,status:i?'Parcial':'Concluído'}))},()=>true,true)};
+              window.auth.aplicarPermissoes(s);
+              window.campoAtivar(s,window.auth,window.app,{getItem:()=>null})
+            }''')
+            assert not p.locator('nav [data-section=relatorio]').first.is_visible()
+            if w<800:p.locator('#campo-nav [data-tela=registros]').click()
+            else:p.locator('nav [data-section=registros]').first.click()
+            d=p.get_by_role('dialog',name='Gerenciar Registros')
+            d.locator('tbody tr').first.wait_for()
+            assert d.locator('details').count()==1 and d.locator('tbody tr').count()==8
+            assert not d.locator('[data-t],tbody button,form').count()
+            d.get_by_role('button',name='Próxima').click()
+            assert d.locator('tbody tr').count()==2
+            d.get_by_role('searchbox').fill('agua 4')
+            assert d.locator('tbody tr').count()==1 and '09:12' in d.locator('tbody').inner_text()
+            assert d.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+            if w==390:p.screenshot(path='tela-engenharia.png')
+            d.get_by_role('button',name='Fechar').click()
+            print('OK',w,'Engenharia, sem editar, paginação e pesquisa',flush=True)
+            for role in ('supervisor','geral'):
+             p.goto('https://android.invalid/obra.html?teste='+role)
+             p.evaluate('''role=>{
+               document.getElementById('login-screen').style.display='none';
+               const u={role,nome:'Teste',geral:role==='geral',uid:'teste'};
+               window.acessoSeguro={atual:()=>u};
+               const o={ativo:true,id:'alfa',codigo:'ALFA',nome:'Obra de testes',ausentes:[],horaResumo:Date.now(),materiais:[{nome:'Tubo',quantidade:0}],movimentos:[],equipamentos:[],emprestados:[],contratos:[],saldos:[],romaneios:[],entregas:[],conflitos:0,aditivos:0,semEstado:0};
+               window.PainelObras.abrir({u,produto:role==='supervisor',lixeira:role==='geral'?async(tipo,x,volta)=>{window.movimento=[tipo,x.id,volta]}:undefined,carregar:async()=>({obras:[o],usuarios:[{id:'teste',geral:true,nome:'Gestão',ativo:true},{id:'equipe',obras:{alfa:'engenharia'},nome:'Equipe',ativo:true}],lixeira:[{tipo:'usuario',id:'inativo',nome:'Teste inativo',rev:3}],eventos:[],solicitacoes:[]}),paraRelatorio:async()=>o});
+             }''',role)
+             if role=='supervisor':
+              p.get_by_role('heading',name='Escolha uma obra').wait_for()
+              assert not p.locator('[data-a=excluirObra],[data-a=excluirPessoa],[data-a=lixeira]').count()
+             p.locator('button.cartao').first.click()
+             btn=p.get_by_role('button',name='PDF de 1 página')
+             btn.wait_for()
+             assert btn.evaluate('el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1}'),w
+             with p.expect_download() as evento:btn.click()
+             f=evento.value
+             assert f.suggested_filename.startswith('Relatorio-Resumo-ALFA-') and f.path().read_bytes().startswith(b'%PDF-1.4')
+             if role=='supervisor':assert not p.locator('[data-a=pedidos]').count()
+             with p.expect_download() as evento:p.get_by_role('button',name='PowerPoint').click()
+             from zipfile import ZipFile
+             f=evento.value
+             assert f.suggested_filename.endswith('.pptx')
+             with ZipFile(f.path()) as z:
+              assert z.testzip()==None and b'ppaction://hlinksldjump' in z.read('ppt/slides/slide1.xml')
+             p.get_by_role('button',name='Consultar relatório').click()
+             d=p.get_by_role('dialog',name='Relatório da obra')
+             d.get_by_role('button',name='PDF completo').wait_for()
+             assert d.locator('details').count()==7 and not d.locator('details[open]').count()
+             d.locator('details').nth(3).locator('summary').click()
+             busca=d.get_by_role('searchbox',name='Pesquisar em Estoque')
+             busca.fill('tubo')
+             d.locator('tbody tr').first.wait_for()
+             assert d.locator('tbody tr').count()==1
+             busca.fill('inexistente')
+             d.get_by_text('Nenhum resultado',exact=False).wait_for()
+             busca.fill('')
+             assert d.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+             if w==390:p.screenshot(path='tela-consulta.png')
+             d.get_by_role('button',name='Fechar').click()
+             p.evaluate('''()=>{window.Capacitor={isNativePlatform:()=>true,Plugins:{RelatorioPDF:{salvar:async a=>{window.salvou=atob(a.base64).startsWith('%PDF-1.4');window.ppt=a.nome.endsWith('.pptx')&&a.base64.startsWith('UEsDB')}}}}}''')
+             btn.click()
+             p.wait_for_function('window.salvou===true')
+             p.get_by_role('button',name='PowerPoint').click()
+             p.wait_for_function('window.ppt===true')
+             if role=='supervisor':
+              p.get_by_role('button',name='Trocar obra').click()
+              p.get_by_role('heading',name='Escolha uma obra').wait_for()
+             else:
+              p.locator('[data-a=excluirObra]').click()
+              dialog=p.locator('#area-geral dialog[open]')
+              dialog.locator('input[required][type=password]').wait_for()
+              dialog.get_by_role('button',name='Cancelar').click()
+              p.locator('.links [data-a=pessoas]').click()
+              assert p.locator('[data-a=excluirPessoa]').count()==1
+              p.locator('[data-a=excluirPessoa]').click()
+              dialog.locator('input[required][type=password]').fill('teste-local')
+              dialog.locator('[type=submit]').click()
+              p.wait_for_function("window.movimento?.join(',')==='usuario,equipe,false'")
+              p.locator('[data-a=lixeira]').click()
+              p.locator('[data-a=restaurar]').click()
+              dialog.locator('input[required][type=password]').fill('teste-local')
+              dialog.locator('[type=submit]').click()
+              p.wait_for_function("window.movimento?.join(',')==='usuario,inativo,true'")
+             print('OK',w,role,'PDF, PowerPoint, pesquisa, restrições e ponte Android simulada',flush=True)
+            c.close()
+           browser.close()
+          PY
+      - name: Conferir visual das telas sem login
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Telas-Android-30
+          path: |
+            tela*.png
+            app*.png
+          retention-days: 2
