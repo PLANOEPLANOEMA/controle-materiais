@@ -19,7 +19,7 @@ const modulos=(o,engenharia)=>{
  ['Estoque','Material|Unidade|Saldo|Mínimo|Situação',mat.map(m=>[m.nome,m.unidade,num(m.quantidade),num(m.minimo),m.status]),num(alertas.length)+' em atenção','materiais'],
  ['Movimentações','Material|Data|Quantidade|Tipo',mov.map(m=>[m.materialNome||o.materiais[m.indice]?.nome,quando(m.dataHora),num(m.quantidade),({entrada:'Entrada',saida:'Saída'})[m.tipo]||m.tipo||'Sem tipo']),'Mais recentes primeiro','movimentos'],
  ['Contratos','Contrato|Fornecedor|Início|Situação',o.contratos.map(c=>[c.nome,c.fornecedor,quando(c.data),c.situacao||'Sem apuração']),'Sem valores financeiros','contratos'],
- ['Saldos por NF','Material|Unidade|Contrato|Lançado|Saldo|Situação',o.saldos.map(s=>[s.nome,s.unidade,num(s.contrato),num(s.usado),num(s.saldo),s.status]),'Quantidades contratadas','saldos']
+ ['Saldos por NF','Contrato|Unidade|Vigente|Lançado|Saldo|Situação',o.saldos.map(s=>[s.nome,s.unidade,num(s.contrato),num(s.usado),num(s.saldo),s.status]),'Saldos por contrato','saldos']
  ];
 };
 const css=`

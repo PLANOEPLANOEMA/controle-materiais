@@ -19,9 +19,9 @@ function botao(){
  const sec=document.querySelector('#saldo-nf');
  if(!sec||sec.querySelector('#historicoRS')||!document.body.classList.contains('autorizado')||window.acessoSeguro?.atual()?.role!=='admin')return;
  const b=document.createElement('button');b.type='button';b.id='historicoRS';b.className='btn btn-primary';b.textContent='Contratos e aditivos';
- b.onclick=abrir;sec.querySelector('.btn-group').prepend(b);
+ b.onclick=()=>abrir();sec.querySelector('.btn-group').prepend(b);
 }
-function abrir(){
+function abrir(inicial=null){
  if(document.getElementById('aditivosRS')||window.acessoSeguro?.atual()?.role!=='admin')return;
  const d=document.createElement('dialog');d.id='aditivosRS';d.setAttribute('aria-labelledby','tituloRS');
  d.innerHTML=`<div class="cabRS"><div><small>Controle de contratos</small><h2 id="tituloRS">Aditivos</h2></div><button type="button" id="sairRS" aria-label="Fechar">×</button></div>
@@ -46,9 +46,16 @@ function abrir(){
  function restaurar(){revisando=false;erro.textContent='';form.querySelector('[type=submit]').textContent='Revisar aditivo'}
  function fechar(){form.reset();form.hidden=true;sel.disabled=false;q('#incluirRS').hidden=false;restaurar()}
  function mostrar(){
-   fechar();const v=++vez;indice=sel.selectedIndex;c=dados.contratos[indice];lista.replaceChildren();
+   fechar();const v=++vez;const atual=dados.linhas[sel.selectedIndex];indice=atual.i;c=atual.c;lista.replaceChildren();
    q('#incluirRS').disabled=true;
    q('#inicialRS').textContent=q('#vigenteRS').textContent='A conferir';
+   q('#incluirRS').hidden=atual.legado;
+   if(atual.legado){
+     const b=linha(lista,'button','Confirmar valor inicial');b.className='btn btn-primary';
+     msg.textContent='Confirme uma vez o valor em reais para utilizar as notas já lançadas e registrar aditivos.';
+     b.onclick=()=>{d.close();window.appSaldoNF.abrirModalMaterial(atual.k);window.appSaldoNF.voltarRS=true};
+     return;
+   }
    try{
     if(c.id==null||!String(c.id).trim()||dados.contratos.filter(x=>String(x.id)===String(c.id)).length!==1||
        dados.aditivos.some(a=>a.contratoId==null||!String(a.contratoId).trim()))throw Error();
@@ -75,15 +82,15 @@ function abrir(){
     q('#vigenteRS').textContent=fmt(total);q('#incluirRS').disabled=false;
    }catch{lista.replaceChildren();linha(lista,'p','Confira o valor inicial e os vínculos dos aditivos anteriores. Novo lançamento bloqueado.')}
  }
- async function ler(id){
+ async function ler(id,salvo=true){
    vez++;q('#edicaoRS').hidden=true;q('#relerRS').hidden=true;msg.textContent='Consultando contratos…';
    try{
     dados=await window.aditivosObra.ler();if(!d.isConnected)return;
     if(!dados.contratos.length){msg.textContent='Nenhum contrato cadastrado nesta obra.';return}
     sel.replaceChildren();dados.contratos.forEach((a,i)=>sel.add(new Option([a.nome||'Contrato '+(i+1),a.fornecedor].filter(Boolean).join(' · '),String(i))));
     sel.selectedIndex=Math.max(0,dados.contratos.findIndex(a=>a.id===id));q('#edicaoRS').hidden=false;
-    msg.textContent=id!=null?'Aditivo registrado. Valor vigente atualizado.':'';mostrar();
-   }catch{msg.textContent=id!=null?'Aditivo salvo. Atualize para rever o histórico.':'Não foi possível carregar os contratos.';q('#relerRS').hidden=false}
+    msg.textContent=salvo&&id!=null?'Aditivo registrado. Valor vigente atualizado.':'';mostrar();
+   }catch{msg.textContent=salvo&&id!=null?'Aditivo salvo. Atualize para rever o histórico.':'Não foi possível carregar os contratos.';q('#relerRS').hidden=false}
  }
  q('#relerRS').onclick=()=>ler();sel.onchange=()=>{msg.textContent='';mostrar()};
  q('#incluirRS').onclick=()=>{msg.textContent='';sel.disabled=true;form.hidden=false;q('#incluirRS').hidden=true;f.dia.value=hoje();q('output').textContent=fmt(total);f.rs.focus()};
@@ -100,7 +107,8 @@ function abrir(){
    travar(false);fechar();await ler(c.id);d.scrollTop=0;
   }catch(ex){travar(false);sel.disabled=true;restaurar();erro.textContent=ex.tipo==='duplicada'?'Esta RS já consta no contrato.':ex.tipo==='conflito'?'O contrato mudou. Confira o histórico antes de registrar.':'Gravação não confirmada. Confira o histórico antes de repetir.';q('#relerRS').hidden=false}
  };
- d.showModal();ler();
+ d.showModal();ler(inicial,false);
 }
+window.abrirContratosRS=abrir;
 const obs=new MutationObserver(botao);obs.observe(document.body,{attributes:true,attributeFilter:['class']});botao();
 })();

@@ -10,6 +10,74 @@ const lista=(d,k)=>{
  return d[k];
 };
 const arred=n=>Math.round(n*1e6)/1e6||0;
+// Valores monetários são armazenados em reais e somados em centavos inteiros.
+function centavos(v){
+ const n=num(v),t=Math.round(n*100);
+ return n==null||!Number.isSafeInteger(t)||Math.abs(t-n*100)>.0001?null:t;
+}
+function digitarBR(v){
+ const s=String(v??'').trim().replace(/^R\$\s*/,'');
+ if(!/^(?:(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?|\d+\.\d{1,2})$/.test(s))return null;
+ const n=centavos(/^\d+\.\d{1,2}$/.test(s)?s:s.replace(/\./g,'').replace(',','.'));
+ return n>0&&n<=999999999999?n/100:null;
+}
+function financeiro(d){
+ const cs=lista(d,'contratos'),anteriores=lista(d,'materiais'),notas=lista(d,'nfs'),ad=lista(d,'aditivos');
+ const chave=k=>k==null?'':String(k).trim(),desativados=new Set(d?.arquivados||[]);
+ const linhas=[],vinculos=new Map();
+ function registrar(k,c,i,legado){
+   if(!chave(c.id)||vinculos.has(k))throw Error('Registro de contrato ambíguo.');
+   const item={k,c,i,legado,notas:[],extras:[],arquivado:desativados.has(k)};
+   vinculos.set(k,item);
+   if(!item.arquivado)linhas.push(item);
+   return item;
+ }
+ cs.forEach((c,i)=>{
+   const x=registrar('c:'+chave(c.id),c,i,false);
+   if(c.origem!=null){
+     const k='m:'+chave(c.origem);
+     if(vinculos.has(k))throw Error('Origem já confirmada.');
+     vinculos.set(k,x);
+   }
+ });
+ anteriores.forEach((m,i)=>{
+   const k='m:'+chave(m.id);
+   if(!vinculos.has(k))registrar(k,m,i,true);
+ });
+ const visiveis=[];
+ notas.forEach((n,i)=>{
+   const k=chave(n.contratoId)?'c:'+chave(n.contratoId):'m:'+chave(n.materialId);
+   const x=vinculos.get(k);
+   if(x?.arquivado)return;
+   if(x)x.notas.push(n);
+   visiveis.push({n,x,i});
+ });
+ for(const a of ad)vinculos.get('c:'+chave(a.contratoId))?.extras.push(a);
+ for(const x of linhas){
+   const c=x.c;
+   x.nome=txt(c.nome)||'Sem nome';
+   x.margem=num(x.legado?c.margem:c.alertaPercentual)??20;
+   x.key='pendente';x.status=x.legado?'Confirmar valor':'Conferir valores';
+   if(x.legado)continue;
+   const inicio=centavos(c.valorInicial);
+   const extras=x.extras.map(a=>centavos(a.valor));
+   if(!(inicio>0)||extras.includes(null))continue;
+   const adicional=extras.reduce((a,b)=>a+b,0),total=inicio+adicional;
+   if(!(total>0)||!Number.isSafeInteger(total))continue;
+   Object.assign(x,{inicio,adicional,total});
+   const valores=x.notas.map(n=>centavos(n.valor));
+   x.pendentes=valores.filter(v=>!(v>0)).length;
+   if(x.pendentes)continue;
+   const usado=valores.reduce((a,b)=>a+b,0),saldo=total-usado;
+   if(!Number.isSafeInteger(usado)||!Number.isSafeInteger(saldo))continue;
+   const limiar=Math.round(total*x.margem/100);
+   const [key,status]=saldo<0?['excedido','Excedido']:saldo===0?['zerado','Esgotado']:
+     saldo<=limiar?['critico','Crítico']:saldo<=limiar*1.5?['atencao','Atenção']:['ok','Saldo OK'];
+   Object.assign(x,{usado,saldo,key,status,limiar});
+ }
+ return {linhas,visiveis,vinculos};
+}
+
 function montar(doc,restrito=false){
  const x=doc.materiais,y=doc.movimentacoes;
  const usarCopia=y&&Array.isArray(y.materiais)&&(!Array.isArray(x?.materiais)||Number(y.materiaisUpdatedAt)>Number(x?.updatedAt||0));
@@ -45,53 +113,37 @@ function montar(doc,restrito=false){
  }));
  const nf=doc.saldo_nf?.dados;
  if(doc.saldo_nf!=null&&(!nf||typeof nf!=='object'||Array.isArray(nf)))throw Error('Documento de saldo incompatível.');
- const notas=lista(nf,'nfs'),extras=lista(nf,'aditivos');
- // Só há apuração com lançamentos financeiros explícitos. NF de quantidade não é valor.
- const cadastro=lista(nf,'contratos');
- function classificar(c){
-   const inicial=num(c.valorInicial),alerta=num(c.alertaPercentual),id=txt(c.id);
-   const sem={situacao:'Sem apuração'};
-   if(!id||cadastro.filter(a=>txt(a.id)===id).length!==1||!(inicial>0)||!(alerta>0&&alerta<=100)||!Array.isArray(nf?.aditivos))return sem;
-   const lanc=notas.filter(n=>txt(n.contratoId)===id),adit=extras.filter(n=>txt(n.contratoId)===id);
-   if(!lanc.length||extras.some(a=>!txt(a.contratoId))||notas.some(n=>Object.hasOwn(n,'valor')&&!txt(n.contratoId)))return sem;
-   const cents=n=>Math.round(n*100);
-   if([...lanc,...adit].some(n=>num(n.valor)===null||!Number.isSafeInteger(cents(num(n.valor))))||lanc.some(n=>num(n.valor)<0))return sem;
-   const total=cents(inicial)+adit.reduce((s,a)=>s+cents(num(a.valor)),0);
-   const resto=total-lanc.reduce((s,n)=>s+cents(num(n.valor)),0);
-   if(total<=0||![total,resto].every(Number.isSafeInteger))return sem;
-   const situacao=resto<0?'Excedido':resto===0?'Esgotado':resto*100<=total*alerta?'Crítico':'Regular';
-   return restrito?{situacao}:{situacao,disponivel:arred(resto*100/total)};
- }
- const contratos=cadastro.map(c=>({
-   ...classificar(c),
-   nome:txt(c.nome),fornecedor:txt(c.fornecedor),data:txt(c.dataInicio),
-   ...(restrito?{}:{valorInicial:num(c.valorInicial),alerta:num(c.alertaPercentual)})
+ const extras=lista(nf,'aditivos');
+ const fin=financeiro(nf);
+ const reais=n=>Number.isSafeInteger(n)?n/100:null;
+ const contratos=fin.linhas.filter(x=>!x.legado).map(x=>({
+   nome:x.nome,fornecedor:txt(x.c.fornecedor),data:txt(x.c.dataInicio),
+   situacao:x.key==='pendente'?'Sem apuração':x.status,
+   ...(restrito?{}:{valorInicial:reais(x.inicio),alerta:x.margem,...(x.total&&x.saldo!=null?{disponivel:arred(x.saldo*100/x.total)}:{})})
  }));
- const lancamentos=new Map();
- for(const n of notas){
-   const k=txt(n.materialId);if(!k)continue;
-   const v=num(n.quantidade);
-   const anterior=lancamentos.has(k)?lancamentos.get(k):0;
-   lancamentos.set(k,v===null||anterior===null?null:anterior+v);
- }
- const saldos=lista(nf,'materiais').map(m=>{
-   const k=txt(m.id),contrato=num(m.contrato),usado=!k?null:lancamentos.has(k)?lancamentos.get(k):0;
-   const saldo=contrato===null||usado===null||!Array.isArray(nf?.nfs)?null:arred(contrato-usado),margem=num(m.margem);
-   const limite=contrato!==null&&margem!==null?contrato*margem/100:null;
-   const status=saldo===null?'Conferir saldo':saldo<0?'Excedido':saldo===0?'Esgotado':limite===null?'Sem margem':saldo<=limite?'Crítico':saldo<=limite*1.5?'Atenção':'Regular';
-   return {nome:txt(m.nome),unidade:txt(m.unidade),contrato,usado:usado===null?null:arred(usado),saldo,status};
+ const saldos=[...fin.linhas].sort((a,b)=>Number(b.legado)-Number(a.legado)).map(x=>{
+   // Registros antigos ainda não confirmados conservam a unidade original no relatório.
+   if(x.legado){
+     const m=x.c,contrato=num(m.contrato),valores=x.notas.map(n=>num(n.quantidade));
+     const usado=valores.includes(null)?null:valores.reduce((a,b)=>a+b,0);
+     const saldo=contrato===null||usado===null||!Array.isArray(nf.nfs)?null:arred(contrato-usado);
+     const limite=contrato*x.margem/100;
+     return {nome:x.nome,unidade:txt(m.unidade),contrato,usado,saldo,status:saldo===null?'Conferir saldo':saldo<0?'Excedido':saldo===0?'Esgotado':saldo<=limite?'Crítico':saldo<=limite*1.5?'Atenção':'Regular'};
+   }
+   return {nome:x.nome,unidade:'R$',contrato:restrito?null:reais(x.total),usado:restrito?null:reais(x.usado),saldo:restrito?null:reais(x.saldo),status:x.status};
  });
+
  const ausentes=[];
  for(const [rotulo,valor] of Object.entries({materiais:(usarCopia?y:x)?.materiais,movimentos:y?.movimentacoes,
    equipamentos:doc.equipamentos_locacao?.equipamentos,emprestados:doc.entregas_materiais?.registros,
    contratos:nf?.contratos,saldos:nf?.materiais,romaneios:doc.dados?.registros}))if(!Array.isArray(valor))ausentes.push(rotulo);
  return {ausentes,materiais,movimentos,equipamentos,emprestados,contratos,saldos,romaneios,
-   aditivos:extras.length,semEstado:semEstado.length,conflitos:abertos.length,fonteEstoque:usarCopia?'compatibilidade':'principal'};
+   aditivos:extras.filter(a=>!nf?.arquivados?.includes("c:"+a.contratoId)).length,semEstado:semEstado.length,conflitos:abertos.length,fonteEstoque:usarCopia?'compatibilidade':'principal'};
 }
 async function ler(buscar,restrito=false){
  const docs=await Promise.all(chaves.map(async k=>[k,await buscar(k)]));
  return montar(Object.fromEntries(docs),restrito);
 }
-const api=Object.freeze({chaves:Object.freeze(chaves),montar,ler});
-if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.Operacao=api;
+const api=Object.freeze({centavos,digitarBR,financeiro,chaves:Object.freeze(chaves),montar,ler});
+if(typeof module!=='undefined'&&module.exports)module.exports=api;root.Operacao=api;
 })(globalThis);
