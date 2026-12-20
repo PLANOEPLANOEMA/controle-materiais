@@ -50,6 +50,11 @@ jobs:
            elif u.netloc in ('cdn.jsdelivr.net','cdnjs.cloudflare.com'):
             return r.fulfill(status=200,body='/* test */',content_type='text/javascript',headers={'Access-Control-Allow-Origin':'*'})
            return r.abort()
+          def conferir(p,expr):
+           for k in range(65):
+            if p.evaluate(expr):return
+            p.wait_for_timeout(80)
+           raise AssertionError('Não foi possível confirmar: '+expr)
           with sync_playwright() as pl:
            browser=pl.chromium.launch(headless=True,executable_path='/usr/bin/google-chrome',args=['--disable-background-networking','--disable-dev-shm-usage'])
            for w,h in [(390,844),(320,640),(768,1024),(844,390)]:
@@ -186,9 +191,9 @@ jobs:
              d.get_by_role('button',name='Fechar').click()
              p.evaluate('''()=>{window.Capacitor={isNativePlatform:()=>true,Plugins:{RelatorioPDF:{salvar:async a=>{window.salvou=atob(a.base64).startsWith('%PDF-1.4');window.ppt=a.nome.endsWith('.pptx')&&a.base64.startsWith('UEsDB')}}}}}''')
              btn.click()
-             p.wait_for_function('window.salvou===true')
+             conferir(p,'window.salvou===true')
              p.get_by_role('button',name='PowerPoint').click()
-             p.wait_for_function('window.ppt===true')
+             conferir(p,'window.ppt===true')
              if role=='supervisor':
               p.get_by_role('button',name='Trocar obra').click()
               p.get_by_role('heading',name='Escolha uma obra').wait_for()
@@ -202,12 +207,12 @@ jobs:
               p.locator('[data-a=excluirPessoa]').click()
               dialog.locator('input[required][type=password]').fill('teste-local')
               dialog.locator('[type=submit]').click()
-              p.wait_for_function("window.movimento?.join(',')==='usuario,equipe,false'")
+              conferir(p,"window.movimento?.join(',')==='usuario,equipe,false'")
               p.locator('[data-a=lixeira]').click()
               p.locator('[data-a=restaurar]').click()
               dialog.locator('input[required][type=password]').fill('teste-local')
               dialog.locator('[type=submit]').click()
-              p.wait_for_function("window.movimento?.join(',')==='usuario,inativo,true'")
+              conferir(p,"window.movimento?.join(',')==='usuario,inativo,true'")
              print('OK',w,role,'PDF, PowerPoint, pesquisa, restrições e ponte Android simulada',flush=True)
             c.close()
            browser.close()
