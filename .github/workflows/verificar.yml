@@ -1,0 +1,45 @@
+name: Testar download do Plano e Plano
+on:
+  push:
+    branches: [validar-publicacao-saldo-37]
+permissions:
+  contents: read
+jobs:
+  conferir-publicacao:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    permissions: {}
+    steps:
+      - name: Conferir o APK público quando o site estiver atualizado
+        run: |
+          python3 - <<'PY'
+          import time,hashlib,urllib.request,urllib.error
+          base='https://planoeplanoema.github.io/controle-materiais/'
+          path='downloads/PlanoEPlano-1.0.37.apk'
+          for i in range(52):
+              try:
+                  with urllib.request.urlopen(base+'?instalador=37-'+str(i),timeout=15) as r: pagina=r.read().decode()
+                  if 'href="./'+path+'"' in pagina:
+                      assert hashlib.sha256(pagina.encode()).hexdigest()=='5360c788356f91c5d7d25c818732ed9106fc66be8cc676fdccb2bb54cc458e75'
+                      with urllib.request.urlopen(base+path,timeout=40) as r:
+                          assert r.status==200 and r.geturl()==base+path
+                          b=r.read(20000000)
+                      assert hashlib.sha256(b).hexdigest()=='c47b15de177cfa6d6630429403742125ff3ad6818df0b555c37cf2640de9ae11'
+                      print('OK: APK público idêntico ao assinado, em bytes:',len(b))
+                      assert 'relatorio.js?v=30e' in pagina and 'gestao.js?v=37' in pagina
+                      arquivos={'aditivos.js': '8b5c20397bbd6c018cf663039e362ad44fc85c89a2e366cacd9d1ad3419bb0d1', 'aditivos.css': '0661eacab715c955f8bea272da167dffb8be437ebb3cd2f07fd3a5f92e1a549a', 'firebase-controle-usuarios.js': '76ac1a70fb97f11fafc7d157c975d1635d1e256e29f226179ff96afe1fd46e06', 'eventos.js': 'ad712e23ad046a555f418b0442cc367a4692f5e65d191dfa89d83f0d76104d65', 'gestao.js': '4259a82d329656620232ca8da880a49edce5655ae0c7249635ad4f183532667f', 'operacao.js': 'dd1e1bb18bee84c8ff24096bfae5c5962bf9737bb3decd7ad5212125ab2d5dd4', 'painel.js': 'a43778ec1e4284404e3ad721bbc6136f3237db4aaa1685238d9d37d4d172e60e', 'consulta.js': '4986b4cf1f016548c0cea1346695f9af169e6a27cb7f2625c5273a63465764db', 'planilha.js': '2f3c25bc7e474dd19091d876710d73c9b937a2426e8735135f5cab4d64aa59e8'}
+                      for nome,esperado in arquivos.items():
+                          with urllib.request.urlopen(base+'individual-v5/'+nome+'?v=37',timeout=15) as r:
+                              assert hashlib.sha256(r.read()).hexdigest()==esperado,nome
+                      url=base+'downloads/versao-android.txt?t='+str(time.time_ns())
+                      with urllib.request.urlopen(url,timeout=15) as resp:
+                          assert resp.status==200 and resp.geturl()==url
+                          assert hashlib.sha256(resp.read()).hexdigest()=='b7319be195aec281adde2bf5458fb9768e3dffd376848688e018f2353bbdd2a6'
+                      print('OK: manifesto público assinado conferido')
+                      print('OK: nove módulos do controle de contratos confirmados na publicação')
+                      break
+              except urllib.error.URLError:
+                  pass
+              time.sleep(8)
+          else:raise RuntimeError('Publicação ainda não confirmada')
+          PY
