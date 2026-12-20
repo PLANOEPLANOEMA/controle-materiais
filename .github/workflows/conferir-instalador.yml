@@ -154,6 +154,7 @@ jobs:
             if w<800:p.locator('#campo-nav [data-tela=registros]').click()
             else:
              p.locator('#menuToggle').click()
+             p.locator('#mobileMenu details:has([data-section=registros]) summary').click()
              assert not p.locator('.mobile-nav-button[data-section=relatorio]').is_visible()
              p.locator('.mobile-nav-button[data-section=registros]').click()
             d=p.get_by_role('dialog',name='Gerenciar Registros')
