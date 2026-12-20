@@ -166,7 +166,7 @@ async function consolidar(u,id,viva,publicar){
    if(publicar){
      const resumo=op.montar(docs,true);
      if(new Blob([JSON.stringify(resumo)]).size>850000)throw Error();
-     if(Array.isArray(docs.dados?.registros))tx.set(doc(db,'obras',id,'painel','romaneios'),{versao:1,quando:serverTimestamp(),registros:resumo.romaneios});
+     if(Array.isArray(docs.dados?.registros))tx.set(doc(db,'obras',id,'painel','romaneios'),{versao:1,quando:serverTimestamp(),registros:comFotos(resumo.romaneios,docs.dados.registros)});
      tx.set(doc(db,'obras',id,'painel','resumo'),{versao:1,quando:serverTimestamp(),resumo});
    }
    return {...obraNaTela(obra),...dados,entregas:(docs.entregas_materiais?.registros||[]).map(()=>({})),horaConsulta:Date.now()};
@@ -343,14 +343,50 @@ export async function escolher(u,ids,viva){
 
 
 // A Engenharia só recebe o documento próprio para consulta, nunca o documento de origem.
-export async function verRegistros(){
+
+const refFoto=v=>typeof v==='string'&&/^foto_romaneio_[a-zA-Z0-9_-]{1,120}_foto$/.test(v);
+function comFotos(lista,origem){
+ if(lista.length!==origem.length)throw Error();
+ return lista.map((r,i)=>{
+  const bruto=origem[i],chave='foto_romaneio_'+bruto.id+'_foto';
+  return {...r,anexo:bruto.id!=null&&refFoto(chave)&&bruto.fotoRomaneio==='controle-photo:'+chave?chave:null};
+ });
+}
+function kpis(v){
+ ['kpiTotal','kpiEmpresas','kpiMateriais','kpiConcluidos'].forEach((id,i)=>{
+  const el=globalThis.document?.getElementById?.(id);
+  if(el)el.textContent=v?.[i]?.toLocaleString('pt-BR',{maximumFractionDigits:6})??'—';
+ });
+}
+export function verRegistros(){return lerEngenharia(true)}
+export function indicadoresEngenharia(){return lerEngenharia(false)}
+async function lerEngenharia(abrir){
  const s=atual(),ok=()=>s&&atual()===s&&s.role==='engenharia'&&!!s.obra;
  if(!ok())throw Error();
+ if(!abrir)kpis();
  const snap=await ler('obras',s.obra,'painel','romaneios');
  const x=snap.data();
  if(!ok()||!Array.isArray(x?.registros)||x.versao!==1||!x.quando?.toMillis?.())throw Error();
  const {romaneios}=globalThis.Operacao.montar({dados:{registros:x.registros}},true);
- window.ConsultaObra.abrir({nome:s.obraNome,romaneios,horaResumo:x.quando.toMillis()},ok,true);
+ if(romaneios.length!==x.registros.length)throw Error();
+ const totais=[romaneios.reduce((n,r)=>n+(r.quantidade??0),0),new Set(romaneios.map(r=>r.empresa).filter(Boolean)).size,
+   new Set(romaneios.map(r=>r.material).filter(Boolean)).size,romaneios.filter(r=>r.status==='Concluído').length];
+ kpis(totais);
+ if(!abrir)return;
+ const permitidas=new Set();
+ romaneios.forEach((r,i)=>{
+  const a=x.registros[i].anexo;
+  if(refFoto(a)){r.anexo=a;permitidas.add(a)}
+  else if(a===null)r.anexo=null;
+ });
+ const verFoto=async chave=>{
+  if(!ok()||!permitidas.has(chave))throw Error();
+  const item=s.obra==='vila-emma'?await ler('controle',chave):await ler('obras',s.obra,'controle',chave);
+  const foto=item.data()?.foto;
+  if(!ok()||typeof foto!=='string'||foto.length>950000||!/^data:image\/(?:png|jpeg|webp);base64,[a-zA-Z0-9+/]+={0,2}$/.test(foto))throw Error();
+  return foto;
+ };
+ window.ConsultaObra.abrir({nome:s.obraNome,romaneios,totais,horaResumo:x.quando.toMillis()},ok,true,verFoto);
 }
 export async function atualizarRegistros(s){
  const ok=()=>s===atual()&&!!s?.obra&&['admin','almoxarife'].includes(s.role);
@@ -360,6 +396,6 @@ export async function atualizarRegistros(s){
    const dados=(await tx.get(destino)).data();
    if(!ok()||!Array.isArray(dados?.registros))throw Error();
    const {romaneios}=globalThis.Operacao.montar({dados},true);
-   tx.set(doc(db,'obras',s.obra,'painel','romaneios'),{versao:1,quando:serverTimestamp(),registros:romaneios});
+   tx.set(doc(db,'obras',s.obra,'painel','romaneios'),{versao:1,quando:serverTimestamp(),registros:comFotos(romaneios,dados.registros)});
  });
 }

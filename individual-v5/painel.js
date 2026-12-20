@@ -79,7 +79,7 @@ function abrir(api){
    if(!o?.ativo||!(u.geral||supervisao)||api.demo||api.retrato)return '';
    if(o.pendenteResumo&&u.geral)return '<div class="nota">Dados operacionais indisponíveis. Atualize para tentar novamente.</div>';
    if(o.pendenteResumo)return '<div class="nota">O relatório ficará disponível após a primeira atualização da gerência.</div>';
-   return `<div class="tit relatorio"><div><h2>Relatório da obra</h2><small>Pesquise por área ou baixe o resumo · ${o.horaResumo?'Resumo de '+dia(o.horaResumo):'Dados do painel'}</small></div><div class="acoes">${bot('consulta','Consultar relatório','busca',o.id,'forte')}${bot('resumo','PDF de 1 página','pdf',o.id)}${bot('pptx','PowerPoint','folha',o.id)}</div></div>${o.syncFalhou?'<div class="nota">Não foi possível atualizar a supervisão. Tente atualizar o painel.</div>':''}`;
+   return `<div class="tit relatorio"><div><h2>Relatório da obra</h2><small>Pesquise por área ou baixe a planilha · ${o.horaResumo?'Resumo de '+dia(o.horaResumo):'Dados do painel'}</small></div><div class="acoes">${bot('consulta','Consultar relatório','busca',o.id,'forte')}${bot('excel','Baixar Excel','folha',o.id)}</div></div>${o.syncFalhou?'<div class="nota">Não foi possível atualizar a supervisão. Tente atualizar o painel.</div>':''}`;
  }
  function detalhe(o){
     const [m,v,eq,en,rom]=metricas(o);
@@ -377,7 +377,7 @@ function abrir(api){
   if(a==='cancelar')return $('dialog').close();
   if(a==='sair'){desligar?.();return api.fechar()}
   if(a==='atualizar')return carregar();
-  if(['consulta','resumo','pptx'].includes(a)){
+  if(['consulta','excel'].includes(a)){
     if(!id||selecionada!==id||!pegar(id)?.ativo||!(u.geral||supervisao)||!api.paraRelatorio||api.demo||api.retrato)return;
     const v=geracao;
     const antes=b.innerHTML;espera=true;b.disabled=true;b.textContent='Preparando…';
