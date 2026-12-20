@@ -9,7 +9,7 @@ const quando=(x,h='')=>!x?'—':/^\d{4}-\d\d-\d\d$/.test(x)?x.split('-').reverse
 const pend=s=>['Em Aberto','Parcial'].includes(s);
 const risco=s=>['Excedido','Esgotado','Crítico','Sem saldo','Abaixo do mínimo','No mínimo','Cobertura curta'].includes(s);
 const modulos=(o,engenharia)=>{
- const rom=['Romaneios','Material|Empresa|Data|Quantidade|Situação',o.romaneios.slice().sort((a,b)=>Number(pend(b.status))-Number(pend(a.status))).map(r=>[r.material,r.empresa,quando(r.data,r.horario),num(r.quantidade),r.status]),num(o.romaneios.filter(r=>pend(r.status)).length)+' pendentes','romaneios'];
+ const rom=['Romaneios','Material|Empresa|Data|Quantidade|Situação',o.romaneios.slice().sort((a,b)=>Number(pend(b.status))-Number(pend(a.status))).map(r=>Object.assign([r.material,r.empresa,quando(r.data,r.horario),num(r.quantidade),r.status],{anexo:engenharia?r.anexo:null})),num(o.romaneios.filter(r=>pend(r.status)).length)+' pendentes','romaneios'];
  if(engenharia)return [rom];
  const {mat,mov,alertas}=root.RelatorioObra.calcular(o);
  return [
@@ -41,15 +41,26 @@ article{padding:12px 17px 17px;overflow-wrap:anywhere}p{margin:.55em 0;color:#51
 table{border-collapse:collapse;width:100%;margin:14px 0;text-align:left;table-layout:fixed;font-size:14px}
 th,td{padding:10px 8px;border-bottom:1px solid #e5ebf2}th{color:#506b83;font-size:12px}td:first-child{font-weight:600}
 td.alerta{color:#a94c10;font-weight:600}footer{justify-content:flex-end}footer span{flex:1;font-size:13px}footer button{padding:8px 10px}
+ .resumos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.resumos div{border:1px solid #d7e3ed;background:white;border-radius:10px;padding:10px 12px;font-size:13px;color:#486481;overflow-wrap:anywhere}
+.resumos strong{display:block;color:#123c6a;font-size:22px}.resumos div:last-child strong{color:#007a66}
+[data-foto]{padding:7px 10px;white-space:nowrap;color:#10487d;font-size:14px;background:#edf6ff}
+dialog{margin:auto;padding:0;border:0;color:#163450;border-radius:14px;width:min(780px,94vw);max-height:90dvh;overflow:auto}
+dialog::backdrop{background:#071932bc}dialog header{position:sticky;top:0;z-index:1;padding:12px;justify-content:space-between}
+dialog section{overflow:auto;max-height:70dvh}dialog img{display:block;width:100%;cursor:zoom-in}dialog img.ampliada{width:210%;cursor:zoom-out}
+dialog p{padding:12px;margin:0}dialog [hidden]{display:none}
+@media(max-width:620px){.resumos{grid-template-columns:1fr 1fr}.resumos div{font-size:12px;padding:8px}.resumos strong{font-size:20px}}
 output{display:block;color:#94293a}
 @media(max-width:620px){header{padding:15px;gap:8px}main{padding:10px}header strong{font-size:18px}header button{font-size:13px}summary{grid-template-columns:14px 1fr auto;gap:3px 8px;padding:12px}summary span{grid-column:2;grid-row:2}summary em{grid-column:3;grid-row:1/3;font-size:15px}article{padding:10px}input,select{font-size:16px;width:100%}nav{gap:5px}nav button{padding:10px;font-size:13px;flex:auto}table,tbody{display:block}thead{display:none}tr{display:block;padding:8px 0;border-top:1px solid #dce6f2}td{display:grid;grid-template-columns:32% 1fr;gap:10px;padding:3px 0;border:0}td:before{content:attr(data-c);font-weight:400;color:#587186;font-size:12px}}
 `;
-function montar(host,o,{engenharia=false,fechar,exportar,valida=()=>true}={}){
+function montar(host,o,{engenharia=false,verFoto,fechar,exportar,valida=()=>true}={}){
  const rootEl=host.attachShadow({mode:'open'}),somente=engenharia,mod=modulos(o,engenharia),stamp=hora(o.horaResumo||o.horaConsulta);
  rootEl.innerHTML=`<style>${css}</style><header><div><strong>${somente?'Gerenciar Registros':esc(o.nome)+' · '+esc(o.codigo||o.id)}</strong><p>${somente?esc(o.nome)+' · Somente leitura':o.copia?'Cópia da obra':o.horaResumo?'Resumo da supervisão':'Consulta da gerência'} · ${esc(stamp)} (Brasília)</p></div>${fechar?'<button id="fechar">Fechar</button>':''}</header><main>
- ${!somente&&exportar?'<nav><button data-t="resumo">PDF de 1 página</button><button data-t="pptx">PowerPoint</button><button data-t="pdf">PDF completo</button></nav><output role="alert"></output>':''}
+ ${!somente&&exportar?'<nav><button data-t="excel">Baixar Excel</button></nav><output role="alert"></output>':''}
  ${somente?'':'<div class="geral"><input id="geral" aria-label="Pesquisar em todas as áreas" type="search" placeholder="Pesquisar em todas as áreas"><button id="limpar">Limpar</button></div>'}
- <div id="modulos"></div><p>${somente?'A lista acompanha as atualizações de romaneios da obra.':'As setas abrem cada área. A busca mostra até 8 resultados por vez. As exportações consideram a obra inteira.'}</p></main>`;
+ ${somente&&o.totais?'<div class="resumos">'+['Total de itens','Empresas','Tipos de material','Concluídos'].map((v,i)=>'<div>'+v+'<strong>'+num(o.totais[i])+'</strong></div>').join('')+'</div>':''}
+ ${somente&&o.romaneios.some(r=>r.anexo===undefined)?'<p>Para atualizar os anexos, peça à gerência que atualize o Painel Geral.</p>':''}
+ <div id="modulos"></div><p>${somente?'A lista acompanha as atualizações de romaneios da obra.':'As setas abrem cada área. A busca mostra até 8 resultados por vez. O Excel inclui todos os registros disponíveis da obra.'}</p></main>`;
  const $=s=>rootEl.querySelector(s);
  if(fechar)$('#fechar').onclick=fechar;
  rootEl.querySelectorAll('[data-t]').forEach(b=>b.onclick=async()=>{
@@ -58,6 +69,25 @@ function montar(host,o,{engenharia=false,fechar,exportar,valida=()=>true}={}){
    try{await exportar(b.dataset.t)}catch{$('output').textContent='Não foi possível exportar. Atualize a obra e tente de novo.'}
    finally{botoes.forEach(v=>v.disabled=false)}
  });
+ async function visualizar(row){
+  if(!somente||!valida()||!row?.anexo||!verFoto)return;
+  const d=document.createElement('dialog');
+  d.setAttribute('aria-label','Foto do romaneio');
+  d.innerHTML='<header><div></div><button type="button">Fechar foto</button></header><p role="status">Carregando foto…</p><section><img alt="Foto do romaneio" hidden></section>';
+  const img=d.querySelector('img'),msg=d.querySelector('p');
+  d.querySelector('header div').textContent=row[0]+' · '+row[1];
+  d.querySelector('button').onclick=()=>d.close();
+  d.onclose=()=>{img.removeAttribute('src');d.remove()};
+  rootEl.append(d);d.showModal();
+  try{
+   const foto=await verFoto(row.anexo);
+   if(!d.open||!valida())return d.close();
+   img.src=foto;await img.decode();
+   if(!d.open||!valida())return d.close();
+   msg.textContent='Toque na foto para ampliar ou reduzir.';
+   img.hidden=false;img.onclick=()=>img.classList.toggle('ampliada');
+  }catch{if(d.open)msg.textContent='Não foi possível abrir a foto. Confira a conexão e atualize os registros.'}
+ }
  const areas=mod.map(([titulo,colunas,linhas,dica,k])=>{
    const ds=document.createElement('details'),ausente=o.ausentes?.includes(k),labels=colunas.split('|');
    const indice=linhas.map(row=>norm(row.join(' '))),estados=[...new Set(linhas.map(row=>row.at(-1)))].filter(Boolean);
@@ -68,7 +98,8 @@ function montar(host,o,{engenharia=false,fechar,exportar,valida=()=>true}={}){
      if(!ds.open||!valida()){saida.replaceChildren();return}
      const a=pag*8,total=idx.length;
      if(!total){saida.innerHTML='<p role="status">'+(ausente?'Dados indisponíveis na origem.':linhas.length?'Nenhum resultado. Revise a pesquisa ou os filtros.':'Sem registros nesta área.')+'</p>';return}
-     saida.innerHTML=`<table><thead><tr>${labels.map(v=>'<th>'+v+'</th>').join('')}</tr></thead><tbody>${idx.slice(a,a+8).map(i=>'<tr>'+linhas[i].map((v,j)=>`<td data-c="${labels[j]}" class="${j===labels.length-1&&(pend(v)||risco(v))?'alerta':''}">${esc(v||'—')}</td>`).join('')+'</tr>').join('')}</tbody></table><footer><span role="status">${a+1}–${Math.min(total,a+8)} de ${num(total)}</span>${total>8?`<button id="ant" ${pag?'':'disabled'}>Anterior</button><button id="prox" ${a+8<total?'':'disabled'}>Próxima</button>`:''}</footer>`;
+     saida.innerHTML=`<table><thead><tr>${labels.map(v=>'<th>'+v+'</th>').join('')}${somente?'<th>Anexo</th>':''}</tr></thead><tbody>${idx.slice(a,a+8).map(i=>'<tr>'+linhas[i].map((v,j)=>`<td data-c="${labels[j]}" class="${j===labels.length-1&&(pend(v)||risco(v))?'alerta':''}">${esc(v||'—')}</td>`).join('')+(somente?'<td data-c="Anexo">'+(linhas[i].anexo&&verFoto?'<button type="button" data-foto="'+i+'">Ver foto</button>':linhas[i].anexo===null?'Sem anexo':'A atualizar')+'</td>':'')+'</tr>').join('')}</tbody></table><footer><span role="status">${a+1}–${Math.min(total,a+8)} de ${num(total)}</span>${total>8?`<button id="ant" ${pag?'':'disabled'}>Anterior</button><button id="prox" ${a+8<total?'':'disabled'}>Próxima</button>`:''}</footer>`;
+     saida.querySelectorAll('[data-foto]').forEach(b=>b.onclick=()=>visualizar(linhas[Number(b.dataset.foto)]));
      for(const [id,v] of [['ant',-1],['prox',1]])if(find('#'+id))find('#'+id).onclick=()=>{pag+=v;mostrar();find('summary').scrollIntoView({block:'start'})};
    }
    function filtrar(limpar=false){
@@ -86,7 +117,7 @@ function montar(host,o,{engenharia=false,fechar,exportar,valida=()=>true}={}){
    $('#limpar').onclick=()=>{$('#geral').value='';$('#geral').oninput();$('#geral').focus()};
  }
 }
-function abrir(o,valida,engenharia=false){
+function abrir(o,valida,engenharia=false,verFoto){
  if(!valida())throw Error();
  const d=document.createElement('dialog'),host=document.createElement('div');
  d.setAttribute('aria-label',engenharia?'Gerenciar Registros':'Relatório da obra');
@@ -96,7 +127,7 @@ function abrir(o,valida,engenharia=false){
  const confere=()=>d.isConnected&&valida();
  const timer=setInterval(()=>{if(!confere())fechar()},800);
  d.onclose=()=>{clearInterval(timer);d.remove()};
- try{montar(host,o,{engenharia,fechar,valida:confere,exportar:t=>root.RelatorioObra.baixar(o,confere,t)});d.showModal()}
+ try{montar(host,o,{engenharia,verFoto,fechar,valida:confere,exportar:t=>root.RelatorioObra.baixar(o,confere,t)});d.showModal()}
  catch(e){clearInterval(timer);d.remove();throw e}
 }
 root.ConsultaObra=Object.freeze({abrir,montar,modulos});
