@@ -1,0 +1,25 @@
+#aditivosRS{color:#17365e;margin:auto;width:94%;max-width:575px;max-height:91vh;overflow:auto;border:0;border-radius:20px;padding:0;background:#fff;box-shadow:0 25px 70px #102d5140;text-align:left}
+#aditivosRS::backdrop{background:rgba(10,31,58,.65)}
+#aditivosRS [hidden]{display:none!important}
+#aditivosRS .cabRS{display:flex;justify-content:space-between;align-items:center;background:linear-gradient(125deg,#123863,#15639b);padding:18px 22px;color:white}
+#aditivosRS h2{font-size:1.45rem;color:white;margin:3px 0 0}
+#aditivosRS h3{font-size:1rem;color:#163c69;margin:22px 0 10px}
+#aditivosRS .conteudoRS{padding:18px 22px 24px}
+#aditivosRS label{font-size:14px;display:block;font-weight:650;margin-bottom:13px}
+#aditivosRS input,#aditivosRS select,#aditivosRS textarea{border:1px solid #bdcfe2;padding:11px;border-radius:10px;font:400 16px/1.4 inherit;font-size:16px;font-family:inherit;line-height:1.4;width:100%;max-width:100%;color:#183759;background:#fff;display:block;margin-top:6px}
+#aditivosRS button{background:#15588e;color:#fff;border:0;min-height:45px;font:600 14px 'Segoe UI',sans-serif;cursor:pointer;border-radius:10px;padding:10px 14px}
+#aditivosRS #sairRS{font-size:24px;line-height:1;background:#ffffff30}
+#aditivosRS #incluirRS{width:100%}
+#aditivosRS button:disabled{opacity:.55}
+#aditivosRS .botoesRS,#aditivosRS .valoresRS{display:grid;grid-template-columns:auto 1fr;grid-gap:10px;gap:10px}
+#aditivosRS #cancelarRS{background:#eef3f9;color:#1b446f}
+#aditivosRS .valoresRS{grid-template-columns:1fr 1fr;margin:15px 0}
+#aditivosRS .valoresRS>div,#aditivosRS article{padding:14px;background:#f2f6fb;color:#425f80;font-size:14px;border-radius:12px;line-height:1.5;margin-top:8px;overflow-wrap:break-word}
+#aditivosRS .valoresRS>div+div{background:#e3f5f1}
+#aditivosRS .valoresRS strong,#aditivosRS article strong{display:block;font-size:16px;color:#163968}
+#aditivosRS article small{display:block;margin-top:6px}
+#aditivosRS p{margin:6px 0 0;white-space:pre-line;overflow-wrap:anywhere}
+#aditivosRS #erroRS{color:#ad3822;margin:10px 0}
+#aditivosRS #mensagemRS:not(:empty),#aditivosRS output{display:block;padding:12px;border-radius:10px;font-weight:600;color:#115f55;background:#e3f5f1;margin-bottom:10px;overflow-wrap:anywhere}
+@media(max-width:480px){#aditivosRS .conteudoRS{padding:14px}#aditivosRS .valoresRS{grid-template-columns:1fr;gap:0}}
+
