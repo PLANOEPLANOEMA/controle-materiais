@@ -1,0 +1,25 @@
+name: Conferir a biblioteca oficial de assinatura de APK
+on:
+  push:
+    branches: [validar-apksig-34]
+permissions: {}
+jobs:
+  verificar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - name: Baixar apenas a biblioteca pública apksig do Google Maven
+        run: |
+          set -euo pipefail
+          origem=https://dl.google.com/dl/android/maven2/com/android/tools/build/apksig/8.7.3/apksig-8.7.3.jar
+          curl --fail --silent --show-error --proto '=https' --retry 2 "$origem" -o apksig.jar
+          ref="$(curl --fail --silent --show-error --proto '=https' "$origem.sha1")"
+          echo "$ref  apksig.jar" | sha1sum -c -
+          sha256sum apksig.jar
+          javap -classpath apksig.jar 'com.android.apksig.ApkSigner$Builder' | grep 'setV[1-4]SigningEnabled'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: apksig-google-8.7.3
+          retention-days: 1
+          path: apksig.jar
+
