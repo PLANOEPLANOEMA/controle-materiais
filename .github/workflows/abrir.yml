@@ -82,7 +82,15 @@ jobs:
            time.sleep(1)
           assert instalada()=='35'
           print('OK atualização de 34 para 35 pelo próprio app sem desinstalar',flush=True)
-          adb('am','start','-W','-n','com.plano.controlemateriais.obras/.MainActivity')
+          time.sleep(8)
+          print(adb('am','start','-W','-n','com.plano.controlemateriais.obras/.MainActivity')[:256])
+          for i in range(4):
+           itens=tela()
+           telaAtual=[e.get('text','').lower() for e in itens]
+           if any('controle de materiais' in t for t in telaAtual):break
+           if 'plano e plano obras' in telaAtual:botao(['plano e plano obras'],True,2)
+           elif 'tentar novamente' in telaAtual:botao(['tentar novamente'],True,2)
+           time.sleep(2)
           botao(['controle de materiais'],True,20)
           botao(['entrar na obra'],False)
           def conferir():
