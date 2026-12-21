@@ -1,0 +1,49 @@
+name: Conferir o APK com a assinatura pública definitiva
+on:
+  push:
+    branches: [conferir-assinatura-39]
+permissions: {}
+jobs:
+  validar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            assinatura-publica.bin
+          sparse-checkout-cone-mode: false
+      - name: Reunir o arquivo compilado com os bytes públicos assinados e conferir o resultado
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download 50763345988 -R "$GITHUB_REPOSITORY" -n Android-39-alinhado
+          echo 'febdfd8282e1a2ff733626d64b6466912919c15841e2eec77996ad3ace2967e0  alinhado.apk' | sha256sum -c -
+          echo '334e5c0a3890b1564ccd66da3bf1decc912d69cf6dde5e0d742f4a2be65ad589  assinatura-publica.bin' | sha256sum -c -
+          python3 - <<'PY'
+          import json,zlib,base64,pathlib
+          a=pathlib.Path('alinhado.apk').read_bytes()
+          p=json.loads(zlib.decompress(pathlib.Path('assinatura-publica.bin').read_bytes()))
+          b=b''.join(base64.b64decode(h)+a[i:i+n] for h,i,n in p)
+          pathlib.Path('final.apk').write_bytes(b)
+          PY
+          echo '2bd3d04c248bdae2920c4b056453a870aba14ac2084a3716fb229caef4824b4a  final.apk' | sha256sum -c -
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/apksigner" verify --verbose --print-certs final.apk | tee cert.txt
+          grep -F 'certificate SHA-256 digest: cd79ad20291144e49a74869761ea11feaee3baac257460a91f8183d9c2277714' cert.txt
+          "$tools/zipalign" -c -P 16 4 final.apk
+          "$tools/aapt" dump badging final.apk > nomes.txt
+          grep -F "package: name='com.plano.controlemateriais.obras' versionCode='39' versionName='1.0.39'" nomes.txt
+          python3 - <<'PY' >"$RUNNER_TEMP/apk.json"
+          import json,base64,pathlib
+          print(json.dumps({'encoding':'base64','content':base64.b64encode(pathlib.Path('final.apk').read_bytes()).decode('ascii')}))
+          PY
+          sha="$(gh api --method POST "repos/$GITHUB_REPOSITORY/git/blobs" --input "$RUNNER_TEMP/apk.json" --jq .sha)"
+          test "$sha" = "$(git hash-object final.apk)"
+          echo "APK verificado $sha"
+
