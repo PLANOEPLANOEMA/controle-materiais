@@ -77,3 +77,32 @@ body .pp-lote[hidden]{display:none!important}
 @media(max-width:430px){.pp-lote .pp-grade{grid-template-columns:minmax(0,1fr)}.pp-lote{padding:9px}}
 @media print{.pp-imprime #pp-leitor{margin:0!important}.pp-imprime .pp-etiqueta{box-sizing:border-box}}
 
+
+.pp-dica{margin:6px 0 12px;line-height:1.45;color:#3c5873;font-size:13px;overflow-wrap:anywhere}
+.pp-dica b,.pp-dica div{display:block;color:#153b63}
+#pp-codigo-material{text-transform:uppercase}
+.pp-dica button{color:#145498;background:white;border:1px solid #aecce9;border-radius:8px;padding:6px 10px;font-weight:600;cursor:pointer}
+#pp-comparacao[hidden],#pp-cartoes[hidden]{display:none!important}
+#pp-comparacao.pp-prioridade{border:1px solid #edc475;background:#fffaec;color:#72430d;line-height:1.4;font-size:14px}
+.pp-prioridade strong{display:block;color:#7b3a04;font-size:16px}
+.pp-prioridade div{margin-top:5px}
+.pp-prioridade button{width:100%;display:block;margin-top:8px;white-space:normal;overflow-wrap:anywhere}
+.pp-prioridade button:first-of-type{background:#145498;border-color:#145498;color:#fff}
+.pp-prioridade :focus-visible{outline:3px solid #206bb3;outline-offset:2px}
+.pp-id-material{color:#145488;font-weight:600;overflow-wrap:anywhere}
+#pp-cartoes select{width:100%;max-width:100%;margin-top:6px}
+#materiaisContainer .material-card-content{min-width:0;overflow-wrap:anywhere}
+#materiaisContainer .material-actions{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px}
+#materiaisContainer .material-actions button{grid-column:span 2;min-height:42px;min-width:0;width:100%;margin:0;white-space:normal;line-height:1.22;padding:6px 4px;font-size:13px;overflow-wrap:anywhere}
+#materiaisContainer .material-actions button:only-child{grid-column:span 6}
+#materiaisContainer .material-actions [data-pp-entrada],#materiaisContainer .material-actions [data-acao-click="107"]{grid-column:span 3;order:-1}
+#materiaisContainer .material-actions [data-pp-entrada]{color:white;background:#16649a}
+#materiaisContainer .material-actions [data-acao-click="107"]{background:#ffb33c;color:#452a00}
+#materiaisContainer .material-actions .pp-link{color:#164c7f;background:#e8f3ff}
+#materiaisContainer .material-actions .edit-btn{color:#0c4980;background:#e1f0ff}
+#materiaisContainer .material-actions .delete-btn{background:#ffeaec;color:#a11f2a}
+#materiaisContainer .material-actions button:hover{filter:brightness(.95)}
+#pp-entrada .btn-group{display:flex;gap:8px;flex-wrap:wrap}
+#pp-entrada .btn-group button{margin:0;flex:1 1 auto;white-space:normal}
+@media print{#materiaisContainer .material-actions{display:none!important}}
+
