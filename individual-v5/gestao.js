@@ -1,4 +1,4 @@
-import './operacao.js?v=37';
+import './operacao.js?v=38';
 import { app, atual, confirmarAdmin, sair } from './acesso.js?v=33';
 import {getAuth, createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, signOut} from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-auth.js';
 import {getFirestore, collection, doc, getDocsFromServer, getDocFromServer, runTransaction, addDoc, serverTimestamp, onSnapshot, query, limit, orderBy} from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js';
@@ -371,7 +371,13 @@ export async function escolher(u,ids,viva){
  return new Promise((resolve,reject)=>{
    window.PainelObras.abrir({u,lixeira:(...args)=>moverLixeira(u,...args),paraRelatorio:id=>consolidar(u,id,viva,false),observar:u.geral?fn=>onSnapshot(collection(db,'solicitacoes'),s=>{
       if(viva()&&!s.metadata?.fromCache&&s.docs)fn(s.docs.map(pedidoNaTela));
-     },()=>{if(viva())sair().finally(()=>location.reload())}):undefined,carregar:()=>carregar(u,ids,viva),salvar:(...args)=>salvar(u,...args),
+     },()=>{if(viva())sair().finally(()=>location.reload())}):undefined,carregar:()=>carregar(u,ids,viva),
+     maisEventos:async n=>{
+       if(!u.geral||!viva()||atual()!==u||!Number.isSafeInteger(n)||n<100)throw Error();
+       const snap=await getDocsFromServer(query(collection(db,'auditoria'),orderBy('quando','desc'),limit(n)));
+       if(!viva()||atual()!==u)throw Error();
+       return snap.docs.map(x=>({...naTela(x),quando:x.data().quando.toMillis()}));
+     },salvar:(...args)=>salvar(u,...args),
      entrar:id=>viva()?resolve(id):reject(Error()),fechar:()=>{sair().finally(()=>location.reload());reject(Error())}});
  });
 }

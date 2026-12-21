@@ -56,3 +56,9 @@ button.confirmar-perigo{color:#fff;background:#ab1b37;border-color:#ab1b37}
 button.perigo:hover,button.confirmar-perigo:hover{color:white;background:#95132c}
 .linha.pessoa .acoes{flex-wrap:wrap;gap:6px}.linha.pessoa .acoes button{min-height:40px}
 dialog .linha .flex{overflow-wrap:anywhere;min-width:0}dialog .linha{flex-wrap:wrap}
+
+.filtro label input#buscarModulo,.filtro label input#pesquisa{padding:10px 12px 10px 44px!important;box-sizing:border-box}
+.pp-selo{display:inline-block;border-radius:7px;font-size:13px;font-weight:700;line-height:1.45;padding:4px 9px;background:#eef3fa;color:#284367}
+.pp-selo.risco{background:#ffe4e8;color:#a21229}.pp-selo.cuidado{background:#fff0c8;color:#824600}.pp-selo.ok{background:#dbf7eb;color:#006544}
+.pp-val{margin:14px 0;background:white;padding:15px;border-radius:12px;border:1px solid #dde8f1}.pp-val summary{cursor:pointer;font-weight:700}
+.pp-hist{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}.pp-hist label{font-size:13px;font-weight:600}.pp-hist select,.pp-hist input{display:block;width:100%;margin-top:5px;min-width:0}
