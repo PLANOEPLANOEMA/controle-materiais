@@ -1,0 +1,110 @@
+name: Atualizar a versão anterior e conferir o login no Android 14
+on:
+  push:
+    branches: [abrir-assinado-38]
+permissions: {}
+jobs:
+  abrir:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - name: Preparar o dispositivo de teste
+        run: |
+          set -euo pipefail
+          test -e /dev/kvm
+          if ! test -w /dev/kvm; then sudo setfacl -m u:"$(id -un)":rw /dev/kvm; fi
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          sdkmanager --install 'system-images;android-34;google_apis;x86_64' >/dev/null
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n plano --package 'system-images;android-34;google_apis;x86_64' --force >/dev/null
+          if ! test -f "$ANDROID_AVD_HOME/plano.ini"; then
+            ini=$(find "$HOME" "$RUNNER_TEMP" -name plano.ini -print -quit)
+            test -n "$ini"
+            export ANDROID_AVD_HOME="$(dirname "$ini")"
+          fi
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -x plano
+          "$ANDROID_HOME/emulator/emulator" -avd plano -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader -camera-back none -camera-front none -memory 2048 -cores 2 > "$RUNNER_TEMP/android.log" 2>&1 &
+          echo "$!" > "$RUNNER_TEMP/emuproc"
+      - name: Conferir a versão publicada com e sem conexão, sem login
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          if ! kill -0 "$(cat emuproc)"; then tail -16 android.log; exit 1; fi
+          timeout 120 adb wait-for-device
+          for i in $(seq 1 50); do if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == "1" ]]; then break; fi; sleep 2; done
+          adb shell input keyevent 82
+          for i in $(seq 1 40); do
+            if curl --silent --fail --max-time 38 "https://planoeplanoema.github.io/controle-materiais/downloads/PlanoEPlano-1.0.37.apk" -o final.apk; then break; fi
+            sleep 7
+          done
+          echo 'c47b15de177cfa6d6630429403742125ff3ad6818df0b555c37cf2640de9ae11  final.apk' |sha256sum -c -
+          adb install final.apk
+          adb shell appops set com.plano.controlemateriais.obras REQUEST_INSTALL_PACKAGES allow
+          adb shell wm size 550x1024
+          adb shell wm density 170
+          for i in $(seq 1 48); do
+            if curl -fsS --max-time 12 "https://planoeplanoema.github.io/controle-materiais/downloads/versao-android.txt?t=$RANDOM" | grep -x '1.0.38'; then break; fi
+            sleep 7
+          done
+          adb shell am start -W -n com.plano.controlemateriais.obras/.MainActivity
+          python3 - <<'PY'
+          import subprocess,time,pathlib,xml.etree.ElementTree as ET,re
+          def adb(*args):
+           return subprocess.check_output(['adb','shell',*args],timeout=20).decode().strip()
+          def tela():
+           try:
+            adb('uiautomator','dump','/sdcard/plano.xml')
+            return list(ET.fromstring(adb('cat','/sdcard/plano.xml')).iter('node'))
+           except Exception:return []
+          def botao(opcoes,pressionar=True,limite=14):
+           for _ in range(limite):
+            itens=tela()
+            for e in itens:
+             if (e.get('text','').lower() in opcoes if 'update' in opcoes else any(a in e.get('text','').lower() for a in opcoes)):
+              if pressionar:
+               a,b,c,d=map(int,re.findall(r'\d+',e.get('bounds')))
+               adb('input','tap',str((a+c)//2),str((b+d)//2))
+              return
+            time.sleep(.65)
+           print([(e.get('class'),e.get('text','')[:80]) for e in itens if e.get('text')][:15])
+           raise RuntimeError('Controle não localizado: '+str(opcoes))
+          def instalada():
+           s=adb('dumpsys','package','com.plano.controlemateriais.obras')
+           return re.search(r'versionCode=(\d+)',s)[1]
+          
+          assert instalada()=='37'
+          botao(['atualizar agora'],True,20)
+          botao(['update','atualizar','instalar','install'])
+          for _ in range(60):
+           if instalada()=='38':break
+           time.sleep(1)
+          assert instalada()=='38'
+          print('OK atualização de 37 para 38 pelo próprio app sem desinstalar',flush=True)
+          time.sleep(8)
+          print(adb('am','start','-W','-n','com.plano.controlemateriais.obras/.MainActivity')[:256])
+          for i in range(4):
+           itens=tela()
+           telaAtual=[e.get('text','').lower() for e in itens]
+           if any('controle de materiais' in t for t in telaAtual):break
+           if 'plano e plano obras' in telaAtual:botao(['plano e plano obras'],True,2)
+           elif 'tentar novamente' in telaAtual:botao(['tentar novamente'],True,2)
+           time.sleep(2)
+          botao(['controle de materiais'],True,20)
+          botao(['entrar na obra'],False)
+          def conferir():
+           itens=tela()
+           textos=' '.join(x.get('text','').lower() for x in itens)
+           assert 'instalar aplicativo' not in textos and 'conectando ao serviço' not in textos and 'concluídos' not in textos
+           assert any('entrar na obra' in x.get('text','').lower() and x.get('enabled')=='true' for x in itens)
+          conferir()
+          print('OK tela da obra sem painel, com botão Entrar habilitado',flush=True)
+          botao(['primeiro acesso'])
+          botao(['nome completo'],False)
+          print('OK primeiro acesso',flush=True)
+          botao(['início'])
+          botao(['painel geral'])
+          botao(['entrar no painel geral'],False)
+          print('OK painel geral',flush=True)
+          PY
