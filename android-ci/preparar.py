@@ -131,8 +131,8 @@ def montar():
 def android():
  app=destino/'android/app'
  gradle=app/'build.gradle'
- s=mudar(ler(gradle),'versionCode 1','versionCode 38')
- s=mudar(s,'versionName "1.0"','versionName "1.0.38"')
+ s=mudar(ler(gradle),'versionCode 1','versionCode 39')
+ s=mudar(s,'versionName "1.0"','versionName "1.0.39"')
  assert app_id in s
  gravar(gradle,s)
  main=app/'src/main'
@@ -187,6 +187,6 @@ public class MainActivity extends BridgeActivity {
  for f in (main/'res').glob('mipmap-anydpi-v26/ic_launcher*.xml'):
   f.unlink()
  if not (main/'assets/public'/pasta/'entrada.js').is_file(): raise ValueError('Sincronize os arquivos do Capacitor.')
- print('Aplicativo Android 1.0.38 preparado.')
+ print('Aplicativo Android 1.0.39 preparado.')
 if __name__=='__main__':
  {'montar':montar,'android':android}[sys.argv[2]]()
