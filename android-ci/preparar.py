@@ -22,7 +22,7 @@ def montar():
   if deps['node_modules/@capacitor/'+m]['version']!='7.6.1': raise ValueError('Confira a versão do Capacitor.')
  for f in ['package.json','package-lock.json']: shutil.copyfile(origem/f,destino/f)
  for f in ['index.html','logo.png','manifest.json']: shutil.copyfile(origem/f,web/f)
- for f in ('aditivos.css aditivos.js acesso.js campo.js entrada.js eventos.js firebase-controle-usuarios.js gestao.js mobile.js operacao.js relatorio.js consulta.js planilha.js painel.js campo.css painel.css mobile.css icone-192.png icone-512.png').split():
+ for f in ('qr-lib.js etiquetas.js etiquetas.css lotes.js validade.js aditivos.css aditivos.js acesso.js campo.js entrada.js eventos.js firebase-controle-usuarios.js gestao.js mobile.js operacao.js relatorio.js consulta.js planilha.js painel.js campo.css painel.css mobile.css icone-192.png icone-512.png').split():
   shutil.copyfile(origem/pasta/f,web/pasta/f)
  # Extrair somente os parâmetros públicos usados pelo SDK Web. Não executar o módulo legado.
  fb=ler(origem/'firebase-controle-usuarios.js')
@@ -131,8 +131,8 @@ def montar():
 def android():
  app=destino/'android/app'
  gradle=app/'build.gradle'
- s=mudar(ler(gradle),'versionCode 1','versionCode 37')
- s=mudar(s,'versionName "1.0"','versionName "1.0.37"')
+ s=mudar(ler(gradle),'versionCode 1','versionCode 38')
+ s=mudar(s,'versionName "1.0"','versionName "1.0.38"')
  assert app_id in s
  gravar(gradle,s)
  main=app/'src/main'
@@ -178,7 +178,7 @@ public class MainActivity extends BridgeActivity {
  gravar(strings,ler(strings).replace('>Plano e Plano<','>Plano&amp;Plano<'))
  f=main/'AndroidManifest.xml'
  manifest=mudar(ler(f),'android:name=".MainActivity"','android:name=".MainActivity" android:windowSoftInputMode="adjustResize"')
- manifest=mudar(manifest,'</manifest>','<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" /></manifest>')
+ manifest=mudar(manifest,'</manifest>','<uses-permission android:name="android.permission.CAMERA"/><uses-feature android:name="android.hardware.camera" android:required="false"/><uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" /></manifest>')
  manifest=mudar(manifest,'</application>','<receiver android:name=".ResultadoInstalacao" android:exported="false" /></application>')
  gravar(f,mudar(manifest,'android:allowBackup="true"','android:allowBackup="false" android:usesCleartextTraffic="false"'))
  for f in (main/'res').glob('mipmap-*/ic_launcher*.png'):
@@ -187,6 +187,6 @@ public class MainActivity extends BridgeActivity {
  for f in (main/'res').glob('mipmap-anydpi-v26/ic_launcher*.xml'):
   f.unlink()
  if not (main/'assets/public'/pasta/'entrada.js').is_file(): raise ValueError('Sincronize os arquivos do Capacitor.')
- print('Aplicativo Android 1.0.37 preparado.')
+ print('Aplicativo Android 1.0.38 preparado.')
 if __name__=='__main__':
  {'montar':montar,'android':android}[sys.argv[2]]()

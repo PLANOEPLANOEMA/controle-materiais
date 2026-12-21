@@ -151,6 +151,15 @@ export async function salvarMateriaisNaNuvem(materiais) {
   const a=REF_MATERIAIS(),b=REF_MATERIAIS_COMPAT();
   await runTransaction(db,async tx=>{
     const anterior=await tx.get(a),copia=await tx.get(b);
+    const x=anterior.data()||{},y=copia.data()||{};
+    const ms=Array.isArray(y.materiais)&&(!Array.isArray(x.materiais)||Number(y.materiaisUpdatedAt)>Number(x.updatedAt||0))?y.materiais:x.materiais||[];
+    const igual=l=>JSON.stringify(l.map(x=>[x.codigo,x.saldo,x.validade,x.fabricacao,x.recebimento,x.local,x.custo]));
+    for(const m of ms) {
+      const novo=lista.find(a=>a.id===m.id);
+      if(m.lotes&&(!novo?m.quantidade>0:!novo.lotes||igual(novo.lotes)!==igual(m.lotes)))throw Error('Recarregue os lotes.');
+      if(novo?.lotes&&Number(novo.quantidade)!==Number(m.quantidade))throw Error('O saldo mudou. Recarregue o estoque.');
+    }
+    for(const m of lista)if(m.lotes)globalThis.Lotes.conferir(m);
     if(atual()!==u)throw Error('Sessão encerrada.');
     const versao=Math.max(agora,Number(anterior.data()?.updatedAt||0)+1,Number(copia.data()?.materiaisUpdatedAt||0)+1);
     tx.set(a,{materiais:materiaisParaNuvem,updatedAt:versao},{merge:true});
@@ -205,7 +214,7 @@ export async function salvarMovimentacoesNaNuvem(movimentacoes) {
   return await runTransaction(db, async tx => {
     const snap = await tx.get(REF_MOVIMENTACOES());
     const anteriores = snap.exists() && Array.isArray(snap.data().movimentacoes) ? snap.data().movimentacoes : [];
-    const kitsPorId = new Map(anteriores.filter(m => m?.origem === 'baixa_kit').map(m => [String(m.id), m]));
+    const kitsPorId = new Map(anteriores.filter(m => m?.origem === 'baixa_kit'||m?.origem==='recebimento'||(m?.plano&&m?.origem==='baixa_estoque')).map(m => [String(m.id), m]));
     // Baixas de kit são imutáveis nesta rota legada de arrays completos: snapshots antigos
     // não podem apagar componentes ou reescrever o conteúdo auditável de uma baixa.
     const normalizadas = recebidas.map(m => kitsPorId.get(String(m?.id)) || m);
@@ -297,7 +306,7 @@ export async function registrarBaixaKitNaNuvem(payload) {
   const dataTeste = new Date(`${data}T00:00:00.000Z`);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(data) || Number.isNaN(dataTeste.getTime()) || dataTeste.toISOString().slice(0, 10) !== data) throw erroValidacaoKit('Informe uma data válida para a baixa.');
   const fingerprintBase = [kitId, String(payload?.kitUpdatedAt || ''), quantidadeKits, String(payload?.responsavel || '').trim(), String(payload?.funcao || '').trim(), String(payload?.setor || '').trim(), String(payload?.motivo || '').trim(), String(payload?.observacoes || '').trim(), String(payload?.lancadoPor || 'sistema')];
-  const fingerprint = JSON.stringify(payload?.data ? [...fingerprintBase, data, dataHora] : [...fingerprintBase, dataHora]);
+  const fingerprint = JSON.stringify(payload?.data ? [...fingerprintBase, data, dataHora] : [...fingerprintBase, dataHora])+(payload.planos?'|'+JSON.stringify(payload.planos):'');
   return await runTransaction(db, async tx => {
     if (atual() !== operador) throw erroValidacaoKit('Sessão encerrada.');
     const [reciboSnap, kitsSnap, materiaisSnap, movimentacoesSnap] = await Promise.all([
@@ -340,8 +349,10 @@ export async function registrarBaixaKitNaNuvem(payload) {
       const total = necessidade.quantidadePorKit * quantidadeKits;
       const saldo = Number(material.quantidade) || 0;
       if (saldo < total) throw erroValidacaoKit(`Saldo insuficiente para ${material.nome}: precisa de ${total}, há ${saldo}. Nenhum item foi baixado.`);
-      atualizados.set(key, { ...material, quantidade: saldo - total, dataAtualizacao: dataHora });
-      lancamentos.push({ material, quantidadePorKit: necessidade.quantidadePorKit, quantidadeTotal: total });
+      const plano=payload.planos?.find(x=>String(x.id)===key)?.plano;
+      const troca=material.lotes||plano?globalThis.Lotes.aplicar(material,total,plano):{};
+      atualizados.set(key, { ...material,...troca, quantidade: saldo - total, dataAtualizacao: dataHora });
+      lancamentos.push({ material,plano, quantidadePorKit: necessidade.quantidadePorKit, quantidadeTotal: total });
     }
     const materiaisNovos = materiaisAtuais.map(material => atualizados.get(String(material.id)) || material);
     const kitNome = String(kit.nome || 'Kit de materiais');
@@ -351,7 +362,7 @@ export async function registrarBaixaKitNaNuvem(payload) {
     const novasMovimentacoes = lancamentos.map((linha, indice) => ({
       id: `kitmov_${id}_${String(linha.material.id).replace(/[^a-zA-Z0-9_-]/g, '_')}`,
       tipo: 'saida',
-      origem: 'baixa_kit',
+      origem: 'baixa_kit',...(linha.plano?{plano:linha.plano}:{}),
       idBaixaKit: id,
       kitId,
       kitNome,
@@ -372,7 +383,7 @@ export async function registrarBaixaKitNaNuvem(payload) {
     const movimentacoesNovas = [...novasMovimentacoes, ...movimentacoesAtuais];
     const atualizadoEm = Date.now();
     if (atual() !== operador) throw erroValidacaoKit('Sessão encerrada.');
-    const recibo = { criadoPor: operador.uid, id, kitId, kitNome, quantidadeKits, responsavel, data, dataHora, fingerprint, itens: novasMovimentacoes.map(m => ({ materialId: m.materialId, materialNome: m.materialNome, quantidade: m.quantidade })) };
+    const recibo = { criadoPor: operador.uid, id, kitId, kitNome, quantidadeKits, responsavel, data, dataHora, fingerprint, itens: novasMovimentacoes.map(m => ({...(m.plano?{plano:m.plano}:{}), materialId: m.materialId, materialNome: m.materialNome, quantidade: m.quantidade })) };
     tx.set(REF_MATERIAIS(), { materiais: materiaisNovos, updatedAt: atualizadoEm }, { merge: true });
     tx.set(REF_MOVIMENTACOES(), { materiais: materiaisNovos, materiaisUpdatedAt: atualizadoEm, movimentacoes: movimentacoesNovas, updatedAt: atualizadoEm }, { merge: true });
     tx.set(reciboRef, recibo);
@@ -412,6 +423,7 @@ export async function estornarBaixaKitNaNuvem(idBaixaKit) {
       const key = String(m.materialId);
       const anterior = estornos.get(key) || { materialId: m.materialId, quantidade: 0, nome: m.materialNome || key };
       anterior.quantidade += Number(m.quantidade);
+      if(m.plano)anterior.plano=m.plano;
       estornos.set(key, anterior);
     }
     const atualizados = new Map();
@@ -420,6 +432,7 @@ export async function estornarBaixaKitNaNuvem(idBaixaKit) {
       const k = String(item.materialId);
       if (!k || !Number.isSafeInteger(item.quantidade) || item.quantidade < 1)
         throw erroValidacaoKit('Comprovante inválido.');
+      if(JSON.stringify(item.plano?.map(p=>[p.codigo,p.q]))!==JSON.stringify(estornos.get(k)?.plano?.map(p=>[p.codigo,p.q])))throw erroValidacaoKit('Confira os lotes do recibo.');
       conferidos.set(k, (conferidos.get(k) || 0) + item.quantidade);
     }
     if (conferidos.size !== estornos.size || [...conferidos].some(([k,q]) => estornos.get(k)?.quantidade !== q))
@@ -430,7 +443,8 @@ export async function estornarBaixaKitNaNuvem(idBaixaKit) {
       const indice = materiais.findIndex(m => String(m.id) === key);
       if (indice < 0) throw erroValidacaoKit(`O material ${item.nome} não existe mais no estoque. Recrie o material antes de estornar; nenhum dado foi alterado.`);
       const material = materiais[indice];
-      atualizados.set(key, { ...material, quantidade: (Number(material.quantidade) || 0) + item.quantidade, dataAtualizacao: agoraIso });
+      const troca=material.lotes||item.plano?globalThis.Lotes.aplicar(material,item.quantidade,item.plano,true):{};
+      atualizados.set(key, { ...material,...troca, quantidade: (Number(material.quantidade) || 0) + item.quantidade, dataAtualizacao: agoraIso });
     }
     const materiaisNovos = materiais.map(m => atualizados.get(String(m.id)) || m);
     const movimentacoesNovas = movimentos.filter(m => !(m?.origem === 'baixa_kit' && String(m.idBaixaKit) === id));
@@ -625,16 +639,18 @@ export async function registrarRetiradaNaNuvem(p) {
     const estoque=Number(y.materiaisUpdatedAt)>Number(x.updatedAt||0)&&Array.isArray(y.materiais)?y.materiais:x.materiais??y.materiais;
     const lista=y.movimentacoes??[];
     if(!Array.isArray(estoque)||!Array.isArray(lista))throw Error('Estoque indisponível.');
+    if(p.plano)m.plano=p.plano;
     if(r.exists()){
       const ant=r.data();
-      if(ant.uid!==u.uid||!Object.entries(m).every(([k,v])=>ant.movimento?.[k]===v))throw Error('Operação divergente.');
+      if(ant.uid!==u.uid||!Object.entries(m).every(([k,v])=>(k==="plano"?Array.isArray(ant.movimento.plano)&&ant.movimento.plano.length===v.length&&v.every((p,i)=>p.q===ant.movimento.plano[i].q&&p.codigo===ant.movimento.plano[i].codigo):ant.movimento?.[k]===v)))throw Error('Operação divergente.');
       return {materiais:estoque,movimentacoes:lista,duplicada:true};
     }
     const linhas=estoque.filter(a=>a.id===m.materialId);
     if(linhas.length!==1||lista.some(x=>x.id===m.id||x.operacao===chave))throw Error('Atualize os registros.');
     const linha=linhas[0],saldo=Number(linha.quantidade);
     if(!Number.isFinite(saldo)||saldo<m.quantidade)throw erroValidacaoKit('Saldo insuficiente. Confira o estoque.');
-    const materiais=estoque.map(a=>a===linha?{...a,quantidade:saldo-m.quantidade,dataAtualizacao:m.dataHora}:a);
+    const troca=linha.lotes||p.plano?globalThis.Lotes.aplicar(linha,m.quantidade,p.plano):{};
+    const materiais=estoque.map(a=>a===linha?{...a,...troca,quantidade:saldo-m.quantidade,dataAtualizacao:m.dataHora}:a);
     const movimento={...m,materialNome:linha.nome},movimentacoes=[movimento,...lista];
     const versao=Math.max(Date.now(),Number(x.updatedAt||0)+1,Number(y.materiaisUpdatedAt||0)+1);
     tx.set(a,{materiais,updatedAt:versao},{merge:true});
@@ -692,3 +708,108 @@ async function lancarRS(p){
  });
 }
 if(typeof window!=='undefined')window.aditivosObra=Object.freeze({ler:lerContratos,historico:historicoRS,gravar:lancarRS});
+
+
+// Sempre consultar as duas cópias mantidas pelo aplicativo anterior.
+async function mudarEstoque(fn) {
+ const s=atual();
+ if(s?.area!=='obra'||!s.obra||!['admin','almoxarife'].includes(s.role))throw Error();
+ const a=REF_MATERIAIS(),b=REF_MOVIMENTACOES(),g=REF_GRUPOS_MATERIAIS();
+ return runTransaction(db, async tx=>{
+   const [ma,mo]=await Promise.all([tx.get(a),tx.get(b)]);
+   const x=ma.data()||{},y=mo.data()||{};
+   const ms=Array.isArray(y.materiais)&&(!Array.isArray(x.materiais)||Number(y.materiaisUpdatedAt)>Number(x.updatedAt||0))?y.materiais:x.materiais||[];
+   if(!Array.isArray(ms)||atual()!==s)throw Error();
+   const {materiais,resultado,grupos,movimento}=await fn(ms,tx,g,y,s);
+   if(atual()!==s)throw Error();
+   const updatedAt=Math.max(Date.now(),Number(x.updatedAt||0)+1,Number(y.materiaisUpdatedAt||0)+1);
+   if(grupos)tx.set(g,{grupos,updatedAt},{merge:true});
+   if(materiais){
+     tx.set(a,{materiais,updatedAt},{merge:true});
+     tx.set(b,{materiais,materiaisUpdatedAt:updatedAt,...(movimento?{movimentacoes:[movimento,...(y.movimentacoes||[])],updatedAt}:{})},{merge:true});
+   }
+   return resultado;
+ });
+}
+export async function renomearGrupo(antigo,novo){
+ const norm=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLocaleLowerCase('pt-BR');
+ if(typeof novo!=='string'||!norm(novo)||novo.length>40||!norm(antigo)||novo==='__sem_grupo__')throw Error();
+ return mudarEstoque(async(ms,tx,ref)=>{
+   const origem=(await tx.get(ref)).data()?.grupos;
+   if(!Array.isArray(origem)||origem.filter(n=>n===antigo).length!==1||origem.some(n=>n!==antigo&&norm(n)===norm(novo)))throw Error();
+   const grupos=origem.map(g=>g===antigo?novo:g);
+   let mudou=false;
+   const materiais=ms.map(m=>{
+     if(!Array.isArray(m.grupos)||!m.grupos.some(g=>norm(g)===norm(antigo)))return m;
+     mudou=true;
+     return {...m,grupos:[...new Set(m.grupos.map(g=>norm(g)===norm(antigo)?novo:g))]};
+   });
+   return {grupos,materiais:mudou?materiais:null,resultado:grupos};
+ });
+}
+export async function receberMaterial(id,origem,n,lote,operacao){
+ if(!Number.isSafeInteger(n)||n<1||!/^[a-f0-9]{32}$/.test(operacao))throw Error();
+ return mudarEstoque(async(ms,tx,g,y,s)=>{
+   const alvo=ms.filter(m=>m.id===id);
+   if(alvo.length!==1||String(alvo[0].dataCriacao||'')!==origem)throw Error();
+   const m=alvo[0],antes=Number(m.quantidade);
+   const ja=(y.movimentacoes||[]).find(x=>x.operacao===operacao);
+   if(ja){
+     if(ja.materialId!==id||ja.quantidade!==n||ja.lancadoPor!==s.uid||ja.tipo!=='entrada'||ja.lote!==(lote?.codigo||''))throw Error();
+     return {resultado:m};
+   }
+   if(!Number.isSafeInteger(antes)||antes<0||!Number.isSafeInteger(antes+n)||!!m.lotes!==!!lote)throw Error();
+   const dataHora=new Date().toISOString();
+   const proximo={...m,quantidade:antes+n,dataAtualizacao:dataHora};
+   if(m.lotes){
+     const L=globalThis.Lotes;L.conferir(m);
+     if(lote.validade<L.dia())throw erroValidacaoKit('Não é possível receber lote vencido.');
+     const item=m.lotes.find(l=>L.normalizar(l.codigo)===L.normalizar(lote.codigo));
+     if(item&&['validade','fabricacao','local','custo'].some(k=>(item[k]??'')!==(lote[k]??'')))throw erroValidacaoKit('Este lote já tem dados diferentes. Confira a identificação.');
+     proximo.lotes=item?m.lotes.map(l=>l===item?{...l,saldo:l.saldo+n}:l):[...m.lotes,{...lote,saldo:n}];
+     L.conferir(proximo);
+   }
+   const movimento={id:Date.now()*1000+Math.floor(Math.random()*1000),operacao,materialId:id,materialNome:m.nome,tipo:'entrada',origem:'recebimento',lancadoPor:s.uid,quantidade:n,dataHora,lote:lote?.codigo||'',motivo:'Entrada de estoque'};
+   return {materiais:ms.map(x=>x===m?proximo:x),movimento,resultado:proximo};
+ });
+}
+
+
+// Consulta de etiqueta. O código nunca escolhe banco, obra, conta ou ação.
+export async function dadosEtiqueta(tipo) {
+ const s=atual();
+ if (!s?.uid || s.area!=='obra' || !s.obra || !['admin','almoxarife','engenharia','go'].includes(s.role)
+   || !['M','E'].includes(tipo)) throw Error('Consulta indisponível.');
+ const material=tipo==='M';
+ const refs=[doc(db,'acessos',s.uid),doc(db,'obras',s.obra),
+   material?REF_MATERIAIS():REF_EQUIPAMENTOS_LOCACAO(),
+   material?REF_MOVIMENTACOES():REF_ENTREGAS_MATERIAIS()];
+ const resultado=await runTransaction(db,async tx=>{
+   if(atual()!==s) throw Error();
+   const [p,o,a,b]=await Promise.all(refs.map(r=>tx.get(r)));
+   const perfil=p.data(), obra=o.data();
+   const vinculo=perfil?.obras?.[s.obra];
+   const papel=perfil?.geral===true || vinculo==='supervisor'?'admin':vinculo;
+   if(atual()!==s || !perfil?.ativo || obra?.ativo!==true || papel!==s.role
+     || !!s.geral!==(perfil.geral===true) || !!s.supervisao!==(!s.geral&&vinculo==='supervisor'))throw Error();
+   const x=a.data()||{}, y=b.data()||{};
+   const lista=material?(Array.isArray(y.materiais)&&(!Array.isArray(x.materiais)||Number(y.materiaisUpdatedAt)>Number(x.updatedAt||0))?y.materiais:x.materiais):x.equipamentos;
+   const historico=(material?y.movimentacoes:y.registros)??[];
+   if (!Array.isArray(lista)||!Array.isArray(historico)) throw Error();
+   // Projeção mínima da consulta. Jamais encaminhar fotos, assinaturas ou textos de observação.
+   const itens=lista.map(m=>({id:m.id,nome:m.nome,origem:material?m.dataCriacao:m.criadoEm,
+     ...(material&&m.lotes?{lotes:m.lotes.map(l=>({codigo:l.codigo,validade:l.validade,saldo:l.saldo,local:l.local||'',status:globalThis.Lotes.situacao(l,m.faixas)}))}:{}),
+     ...(!material?{patrimonio:m.patrimonio||''}:{}),
+     quantidade:material?m.quantidade:1,unidade:material?m.unidade:'un.'}));
+   const operacao=['admin','almoxarife'].includes(s.role);
+   const movimentos=material?historico.map(m=>({id:m.materialId,tipo:m.tipo,lotes:m.plano?.map(p=>p.codigo+" × "+p.q).join(", ")||m.lote||"",quando:m.dataHora,quantidade:m.quantidade})):
+    historico.flatMap(r=>(r.itens||[]).map(i=>({
+      id:i.equipamentoId,nome:i.nome,status:i.status,data:r.data,horario:r.horario,
+      ...(operacao && i.equipamentoId && i.status==='Em uso'?{recebedor:r.nome,empresa:r.empresa}:{})
+    })));
+   return {itens,movimentos};
+ });
+ if(atual()!==s)throw Error();
+ return resultado;
+}
+
