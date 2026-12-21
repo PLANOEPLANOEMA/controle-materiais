@@ -51,20 +51,66 @@ function cadastro(m,q){
  L.conferir({quantidade:q,lotes});
  return {lotes,faixas};
 }
+// O aviso de validade independe de haver uma sugestão de troca.
+// Não comparar materiais pela descrição nem escolher lotes pela numeração.
+function avisoDeValidade(aviso,m,lotes,sel,atualizar){
+ const inicial=lotes.find(l=>l.codigo===sel.value);
+ const primeiro=lotes[0];
+ const hoje=L.dia();
+ const trocar=inicial&&primeiro.validade<inicial.validade;
+ const prioridade=trocar?primeiro:inicial;
+ aviso.replaceChildren();
+ aviso.hidden=true;
+ if(!prioridade)return;
+ const proximo=l=>L.situacao(l,m.faixas,hoje)!=='Regular';
+ if(!trocar&&!proximo(prioridade))return;
+
+ const nome=l=>/^lote\b/i.test(l.codigo)?l.codigo:'Lote '+l.codigo;
+ const prazo=l=>{
+   const dias=(Date.parse(l.validade)-Date.parse(hoje))/86400000;
+   if(dias===0)return 'vence hoje ('+L.exibir(l.validade)+')';
+   if(dias===1)return 'vence amanhã ('+L.exibir(l.validade)+')';
+   return 'vence em '+L.exibir(l.validade);
+ };
+ const titulo=document.createElement('strong');
+ const outros=lotes.filter(l=>l!==prioridade&&proximo(l));
+ const empate=outros.some(l=>l.validade===prioridade.validade);
+ titulo.textContent=trocar
+   ?nome(prioridade)+' vence primeiro em '+L.exibir(prioridade.validade)+' · saldo '+prioridade.saldo
+   :nome(prioridade)+' '+prazo(prioridade)+(lotes.length>1&&!empate?'. Use este primeiro.':'.');
+ aviso.append(titulo);
+ function detalhe(l,alvo){
+   const linha=document.createElement('div');
+   linha.textContent=nome(l)+' '+prazo(l)+' · saldo '+l.saldo;
+   alvo.append(linha);
+ }
+ if(outros.length)detalhe(outros[0],aviso);
+ if(outros.length>1){
+   const lista=document.createElement('details'),resumo=document.createElement('summary');
+   resumo.textContent='Outros lotes próximos do vencimento ('+(outros.length-1)+')';
+   lista.append(resumo);
+   for(const l of outros.slice(1))detalhe(l,lista);
+   aviso.append(lista);
+ }
+ if(trocar){
+   const usar=document.createElement('button'),manter=document.createElement('button');
+   usar.type=manter.type='button';
+   usar.textContent='Usar '+nome(prioridade);
+   manter.textContent='Manter '+nome(inicial);
+   usar.onclick=()=>{sel.value=prioridade.codigo;atualizar();sel.focus()};
+   manter.onclick=()=>{aviso.hidden=true;sel.focus()};
+   aviso.append(usar,' ',manter);
+ }
+ aviso.hidden=false;
+}
 function selecao(m,qt,preferido=''){
  const box=document.createElement('div');box.className='pp-lote';box.dataset.plano=String(m.id);
  const disp=L.disponiveis(m),rot=l=>l.codigo+' · '+L.exibir(l.validade)+' · saldo '+l.saldo;
- box.innerHTML='<label>'+texto(m.nome)+' · Retirar primeiro de<select aria-label="Lote inicial">'+disp.map(l=>'<option value="'+texto(l.codigo)+'">'+texto(rot(l))+'</option>').join('')+'</select></label><div class="pp-aviso" hidden></div><p aria-live="polite"></p>';
+ box.innerHTML='<label>'+texto(m.nome)+' · Retirar primeiro de<select aria-label="Lote inicial">'+disp.map(l=>'<option value="'+texto(l.codigo)+'">'+texto(rot(l))+'</option>').join('')+'</select></label><div class="pp-aviso" role="status" aria-atomic="true" hidden></div><p aria-live="polite"></p>';
  const sel=box.querySelector('select'),aviso=box.querySelector('.pp-aviso');
  if(disp.some(l=>l.codigo===preferido))sel.value=preferido;
  function atualizar(){
-   const antes=disp[0],atual=disp.find(l=>l.codigo===sel.value);
-   aviso.hidden=!antes||!atual||antes.validade>=atual.validade;
-   if(!aviso.hidden){
-     aviso.textContent='O lote '+antes.codigo+' vence primeiro em '+L.exibir(antes.validade)+' e tem '+antes.saldo+' disponíveis. ';
-     const b=document.createElement('button');b.type='button';b.textContent='Usar '+antes.codigo;b.onclick=()=>{sel.value=antes.codigo;atualizar()};aviso.append(b);
-     const k=document.createElement('button');k.type='button';k.textContent='Manter '+atual.codigo;k.onclick=()=>{aviso.hidden=true};aviso.append(k);
-   }
+   avisoDeValidade(aviso,m,disp,sel,atualizar);
    const p=box.querySelector('p');
    try{
      const plano=L.sugerir(m,qt(),sel.value);
