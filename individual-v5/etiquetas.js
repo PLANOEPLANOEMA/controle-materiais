@@ -98,36 +98,48 @@ function ativar(s,auth){
  function ficha(t,x,lista,c,preferido=''){
    if(tela(t==='M'?'Material':t==='L'?'Lote':'Equipamento')<0)return;
    const grupo=criar('div','pp-info'),acoes=criar('div','pp-botoes');
+   const movimentos=criar('div','pp-acoes-estoque'),etiquetas=criar('div','pp-acoes-qr');
+   function acao(texto,fn,classe){
+     const b=botao(texto,fn,classe);
+     b.setAttribute('aria-label','Registrar '+texto.toLowerCase());
+     movimentos.append(b);
+   }
+   function rotulo(texto,fn,lote){
+     const b=botao(texto,fn);
+     b.setAttribute('aria-label',lote?'Etiqueta · '+lote:'Etiqueta');
+     if(lote)etiquetas.append(b);
+     else etiquetas.prepend(b);
+   }
    conteudo.append(criar('small','pp-obra',obra),criar('h3','',x.nome),grupo);
    const linha=(a,b)=>{const l=criar('div');l.append(criar('span','',a),criar('b','',b));grupo.append(l)};
    linha('Etiqueta',c.slice(0,10).toUpperCase());
    const vinculados=lista.filter(m=>mesmo(m.id,x.id));
    if(t==='M'){
      linha('Saldo em estoque',numero(x.quantidade)+' '+(x.unidade||'un.'));
-     if(permite('editar_materiais'))acoes.append(botao('Registrar entrada',()=>{
+     if(permite('editar_materiais'))acao('Entrada',()=>{
        if(!permite('editar_materiais')||!acoes.isConnected)return;
        encerrar();window.Validade.entrada(x);
-     }));
+     },'pp-entrar');
      if(x.lotes){
        const lotes=[...x.lotes].sort((a,b)=>a.validade.localeCompare(b.validade));
        linha('Saldo válido',numero(lotes.reduce((n,l)=>l.validade>=window.Lotes.dia()?n+Number(l.saldo):n,0)));
        for(const l of lotes.filter(l=>l.saldo||l.codigo===preferido)){
          const titulo=(l.codigo===preferido?'✓ ':'')+'Lote '+l.codigo;
          linha(titulo+' · '+window.Lotes.exibir(l.validade)+(l.local?' · '+l.local:''),numero(l.saldo)+' · '+l.status);
-         if(permite('editar_materiais'))acoes.append(botao('Etiqueta · '+l.codigo,async()=>{
+         if(permite('editar_materiais'))rotulo('Lote '+l.codigo,async()=>{
            const codigo=await codigoLote(x,l);
            if(acoes.isConnected)impressao('L',[[{...x,nome:x.nome+' · '+l.codigo+' · '+window.Lotes.exibir(l.validade)},codigo]]);
-         }));
+         },l.codigo);
        }
      }
-     if(permite('registrar_retirada')&&Number(x.quantidade)>0)acoes.append(botao('Registrar retirada',()=>{
+     if(permite('registrar_retirada')&&Number(x.quantidade)>0)acao('Retirada',()=>{
        if(!permite('registrar_retirada')||!acoes.isConnected)return;
        const local=window.appMateriais?.materiais?.find(m=>mesmo(m.id,x.id));
        if(!local||!Array.isArray(local.lotes)!==!Array.isArray(x.lotes)||(local.lotes&&
           (local.lotes.length!==x.lotes.length||local.lotes.some(l=>!x.lotes.some(b=>l.codigo===b.codigo&&l.saldo===b.saldo&&l.validade===b.validade))))||String(local.dataCriacao||'')!==String(x.origem||'')||Number(local.quantidade)!==Number(x.quantidade))
          return erro('O estoque mudou. Atualize os materiais e escaneie novamente.');
        encerrar();window.appMateriais.abrirModalRetirada(local.id,preferido);
-     },'pp-forte'));
+     },'pp-forte');
      const listaMov=criar('div','pp-movs');
      conteudo.append(criar('h4','','Movimentações deste material'),listaMov);
      const mov=vinculados.filter(m=>!x.origem||!(Date.parse(m.quando)<Date.parse(x.origem))).sort((a,b)=>Date.parse(b.quando)-Date.parse(a.quando));
@@ -158,7 +170,14 @@ function ativar(s,auth){
        linha('Retirada',[it.data?.split('-').reverse().join('/'),it.horario].filter(Boolean).join(' · ')||'Sem data');
      }
    }
-   if(permite(t==='M'?'editar_materiais':'gerenciar_entregas_materiais'))acoes.append(botao('Etiqueta',()=>impressao(t,[[x,c]])));
+   if(permite(t==='M'?'editar_materiais':'gerenciar_entregas_materiais'))rotulo(t==='M'?'Material':'Equipamento',()=>impressao(t,[[x,c]]));
+   if(movimentos.childElementCount)acoes.append(movimentos);
+   if(etiquetas.childElementCount){
+     const bloco=criar('div','pp-rotulos'),cabecalho=criar('h4','pp-rotulos-titulo','Etiquetas QR');
+     const simbolo=criar('span');simbolo.innerHTML=ico;cabecalho.prepend(simbolo);
+     etiquetas.setAttribute('role','group');etiquetas.setAttribute('aria-label','Etiquetas QR');
+     bloco.append(cabecalho,etiquetas);acoes.append(bloco);
+   }
    conteudo.append(acoes,botao('Escanear outro item',ler,'pp-reler'));
  }
  const codigoLote=(x,l)=>chave(s,'L',{...x,origem:JSON.stringify([x.origem||'',l.codigo])});

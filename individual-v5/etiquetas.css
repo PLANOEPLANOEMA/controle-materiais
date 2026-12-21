@@ -4,7 +4,7 @@
 body:not(.autorizado) #pp-leitor{display:none!important}
 #pp-leitor{max-width:94vw;width:430px;max-height:90vh;max-height:90dvh;overflow:auto;overscroll-behavior:contain;border:0;border-radius:20px;padding:0;margin:auto;color:#153960;background:#fff;box-shadow:0 18px 70px #0d234941;text-align:left}
 #pp-leitor::backdrop{background:#0c203ac4}
-.pp-topo,.pp-info>div,.pp-movs>div,.pp-botoes,.pp-marca,.pp-linha,.pp-alerta,.pp-grupo{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.pp-topo,.pp-info>div,.pp-movs>div,.pp-marca,.pp-linha,.pp-alerta,.pp-grupo{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .pp-topo{padding:14px 20px;border-bottom:1px solid #dde6f0}
 .pp-topo h2{font-size:20px;margin:0;padding:0;border:0}
 .pp-corpo{padding:18px 20px 23px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;overflow-wrap:anywhere}
@@ -22,7 +22,25 @@ body:not(.autorizado) #pp-leitor{display:none!important}
 .pp-info>div,.pp-movs>div{padding:9px 0;font-size:14px;border-bottom:1px solid #d3deec}
 .pp-info>div:last-child{border:0}.pp-info b{text-align:right}
 .pp-movs{max-height:29vh;overflow:auto}.pp-movs span{color:#526c84}
-.pp-botoes>*{flex:1}.pp-botoes:empty{display:none}
+/* A quantidade de lotes não muda o espaço das ações de estoque. */
+.pp-botoes{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.pp-botoes:empty{display:none}
+.pp-acoes-estoque,.pp-acoes-qr{display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+#pp-leitor .pp-botoes button{display:flex;justify-content:center;align-items:center;min-width:0;min-height:44px;margin:0;padding:9px 6px;line-height:1.25;white-space:normal;word-break:normal;overflow-wrap:normal}
+#pp-leitor .pp-acoes-estoque button{font-weight:700;font-size:15px}
+#pp-leitor .pp-acoes-estoque button:only-child{grid-column:1/-1}
+#pp-leitor .pp-acoes-estoque button:before{content:"";width:14px;height:14px;margin-right:8px;flex:none;background:linear-gradient(currentColor,currentColor) center/14px 2px no-repeat}
+#pp-leitor .pp-acoes-estoque .pp-entrar:before{background:linear-gradient(currentColor,currentColor) center/14px 2px no-repeat,linear-gradient(currentColor,currentColor) center/2px 14px no-repeat}
+#pp-leitor .pp-acoes-estoque .pp-entrar{color:#12528e;background:#e8f3ff;border-color:#bcdaef}
+#pp-leitor .pp-rotulos-titulo{display:flex;align-items:center;gap:7px;margin:0 0 9px;font-size:14px}
+.pp-rotulos-titulo svg{display:block;width:16px;height:16px}
+.pp-acoes-qr{grid-template-columns:repeat(auto-fit,minmax(106px,1fr))}
+#pp-leitor .pp-acoes-qr button{background:white;color:#174878;overflow-wrap:break-word;overflow-wrap:anywhere}
+#pp-leitor .pp-acoes-qr button:hover,#pp-leitor .pp-acoes-qr button:active{background:#edf5ff;border-color:#8db4df}
+#pp-leitor .pp-botoes button:focus-visible{outline:3px solid #2e80d2;outline-offset:2px}
+#pp-leitor .pp-reler{min-height:44px}
+@media(max-width:350px){#pp-leitor .pp-corpo{padding:14px}#pp-leitor .pp-acoes-estoque button{font-size:14px}}
+@media(max-width:285px){.pp-acoes-estoque,.pp-acoes-qr{grid-template-columns:minmax(0,1fr)}}
 .pp-etiqueta{background:white;border:1px solid #aabed4;border-radius:10px;display:grid;grid-template-columns:59% 41%;align-items:center;padding:9px;margin-bottom:6px;break-inside:avoid;color:#0f305b}
 .pp-dados{display:grid;gap:6px;overflow-wrap:anywhere}.pp-dados b{font-size:16px}.pp-dados small{font-size:12px}.pp-marca{justify-content:start;font-size:12px;line-height:1.2}
 .pp-marca img{width:30px;height:30px;border-radius:4px}
