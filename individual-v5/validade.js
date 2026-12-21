@@ -23,7 +23,170 @@ function coletar(row){
  L.exigir(Number.isSafeInteger(vals.saldo)&&vals.saldo>0,'Confira a quantidade.');
  return vals;
 }
+// O código identifica um material na obra aberta. Grupo, nome e QR continuam independentes.
+const padronizar=v=>String(v??'').normalize('NFC').trim().replace(/\s+/g,' ').toLocaleUpperCase('pt-BR');
+const valido=c=>c.length<=60&&/[A-ZÀ-ÖØ-Þ]/.test(c)&&!(/[\x00-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/.test(c));
+function codigo(m){
+ const c=padronizar(m?.codigoMaterial);
+ return valido(c)?c:'';
+}
+const estoque=()=>window.appMateriais?.materiais||[];
+function configurarCodigo(m){
+ const campo=el('pp-codigo-material'),opcoes=el('pp-codigos'),info=el('pp-vinculos');
+ campo.value=codigo(m);
+ const outros=estoque().filter(x=>x.id!==m?.id&&codigo(x));
+ const usados=[...new Set(outros.map(codigo))].sort((a,b)=>a.localeCompare(b,'pt-BR',{numeric:true}));
+ opcoes.replaceChildren();
+ for(const c of usados)opcoes.append(new Option(c,c));
+ function mostrar(){
+  const c=padronizar(campo.value);
+  campo.setCustomValidity(c&&!valido(c)?'Use um código com letras, como CIMENTO, de até 60 caracteres.':'');
+  info.replaceChildren();
+  if(!c||!valido(c)){
+   info.textContent=c?campo.validationMessage:'Repita o código em cartões do mesmo material e unidade para comparar validades nesta obra.';
+   return;
+  }
+  const iguais=outros.filter(x=>codigo(x)===c);
+  if(!iguais.length){info.textContent='Primeiro cartão com este código na obra. Use o mesmo código nos próximos lotes.';return}
+  const t=document.createElement('b');
+  t.textContent='Outros cartões com este código na obra ('+iguais.length+')';
+  info.append(t);
+  for(const x of iguais.slice(0,4)){
+   const linha=document.createElement('div');
+   linha.textContent=x.nome+(x.lotes?'':' · sem controle de validade');
+   info.append(linha);
+  }
+  if(iguais.length>4)info.append('Mais '+(iguais.length-4)+' cartão(ões). ');
+  info.append('Confira o tipo e a unidade. Só os cartões com lotes e validade entram na comparação.');
+ }
+ campo.oninput=mostrar;
+ campo.onchange=()=>{campo.value=padronizar(campo.value);mostrar()};
+ mostrar();
+}
+function codigoCadastro(m){
+ const c=padronizar(el('pp-codigo-material').value);
+ L.exigir(!c||valido(c),'O código do material deve conter letras. Exemplo: CIMENTO.');
+ return c||m?.codigoMaterial?{codigoMaterial:c}:{};
+}
+function prioridade(m,selecionado){
+ const c=codigo(m);
+ if(!c||!m.lotes)return null;
+ const op=L.disponiveis(m),atual=op.find(l=>l.codigo===selecionado);
+ // Se existir opção melhor no cartão atual, manter a escolha local quando ela vence antes ou empata.
+ let melhor=null;
+ for(const x of estoque()){
+  if(x.id===m.id||padronizar(x.unidade||'un.')!==padronizar(m.unidade||'un.')||!x.lotes||codigo(x)!==c||!Number.isSafeInteger(x.id))continue;
+  let primeiro;
+  try{primeiro=L.disponiveis(x)[0]}catch{continue}
+  if(!primeiro||(op[0]&&op[0].validade<=primeiro.validade)||(melhor&&melhor.lote.validade<=primeiro.validade))continue;
+  melhor={material:x,lote:primeiro,atual,identidade:JSON.stringify([c,m.id,atual?.codigo,atual?.validade,x.id,x.dataCriacao,x.nome,primeiro.codigo,primeiro.validade,primeiro.saldo])};
+ }
+ return melhor;
+}
+function identificar(l){return /^(?:lot|lote)\b/i.test(l.codigo)?l.codigo:'Lote '+l.codigo}
+function destacar(d){
+ d.focus({preventScroll:true});
+ d.scrollIntoView({block:'center',inline:'nearest'});
+}
+function comparar(m,sel,atualizar){
+ const painel=el('pp-comparacao'),q=el('retiradaQuantidade'),u=window.acessoSeguro?.atual();
+ let mantido='';
+ function exibir(){
+  const res=prioridade(m,sel.value);
+  painel.replaceChildren();painel.hidden=true;
+  if(!res){
+   mantido='';
+   if(!codigo(m)&&m.lotes.length===1){
+    painel.textContent='Para comparar cartões separados, informe o mesmo código do material em Editar.';
+    painel.className='pp-dica';painel.hidden=false;
+   }
+   return false;
+  }
+  const {material:x,lote:l,atual,identidade}=res;
+  if(mantido!==identidade)mantido='';
+  painel.hidden=false;
+  if(mantido){
+   painel.className='pp-dica';
+   painel.append('Você manteve '+m.nome+'. ');
+   const rever=document.createElement('button');rever.type='button';rever.textContent='Rever sugestão';
+   rever.onclick=()=>{mantido='';atualizar()};painel.append(rever);return true;
+  }
+  painel.className='pp-lote pp-prioridade';
+  const titulo=document.createElement('strong'),alvo=document.createElement('div'),origem=document.createElement('div');
+  titulo.textContent=atual?identificar(l)+' vence antes':'Lote disponível em outro cartão';
+  alvo.textContent=x.nome+' · '+identificar(l)+' · vence em '+L.exibir(l.validade)+' · saldo '+l.saldo+(l.local?' · '+l.local:'');
+  origem.textContent='Selecionado: '+m.nome+(atual?' · '+identificar(atual)+' · vence em '+L.exibir(atual.validade):' · sem saldo válido');
+  const trocar=document.createElement('button'),manter=document.createElement('button');
+  trocar.type=manter.type='button';
+  trocar.textContent='Usar '+identificar(l);
+  manter.textContent=atual?'Manter '+identificar(atual):'';
+  trocar.onclick=()=>{
+   const appM=window.appMateriais;
+   if(appM?.enviandoRetirada||!u||u!==window.acessoSeguro?.atual()||!window.auth?.pode('registrar_retirada'))return;
+   const origemAtual=estoque().find(a=>a.id===m.id);
+   const nova=origemAtual&&prioridade(origemAtual,sel.value);
+   if(!nova||nova.identidade!==identidade||String(m.id)!==el('retiradaMaterialId').value){
+    return window.app.mostrarAlerta('O estoque mudou. Reabra a retirada e confira os lotes.','warning');
+   }
+   selecionarCartao(nova.material,nova.lote.codigo);
+  };
+  manter.onclick=()=>{mantido=identidade;atualizar()};
+  painel.append(titulo,alvo,origem);
+  if(Number(q.value)>l.saldo){
+   const nota=document.createElement('div');nota.textContent='O lote sugerido tem apenas '+l.saldo+' un. Confira a quantidade. A baixa usa um cartão por vez.';
+   painel.append(nota);
+  }
+  painel.append(trocar);
+  if(atual)painel.append(manter);
+  return true;
+ }
+ painel.conferir=atual=>{
+  L.exigir(u===window.acessoSeguro?.atual()&&atual.id===m.id&&codigo(atual)===codigo(m),'Reabra a retirada para conferir o cadastro atualizado.');
+  const nova=prioridade(atual,sel.value);
+  if(!nova||nova.identidade===mantido)return;
+  if(nova.identidade!==prioridade(m,sel.value)?.identidade) L.exigir(false,'O estoque mudou. Reabra a retirada e confira os lotes.');
+  exibir();destacar(painel.querySelector('button')||painel);
+  L.exigir(false,'Confira primeiro o lote que vence antes. Escolha usar ou manter.');
+ };
+ return exibir;
+}
+function selecionarCartao(destino,preferido){
+ el('retiradaMaterialId').value=destino.id;
+ el('retiradaMaterialNome').value=destino.nome+' (saldo: '+destino.quantidade+')';
+ abrirRetirada(destino,preferido);
+ destacar(el('retiradaMaterialNome'));
+}
+function cartoes(m){
+ const area=el('pp-cartoes'),u=window.acessoSeguro?.atual(),c=codigo(m);
+ if(!c)return;
+ const opcoes=estoque().filter(a=>codigo(a)===c&&padronizar(a.unidade||'un.')===padronizar(m.unidade||'un.')&&a.lotes&&Number.isSafeInteger(a.id)).flatMap(a=>{
+   try{const lotes=L.disponiveis(a);return lotes.length||a.id===m.id?[{a,l:lotes[0]}]:[]}catch{return []}
+ }).sort((x,y)=>(x.l?.validade||'9999').localeCompare(y.l?.validade||'9999'));
+ if(opcoes.length<2)return;
+ const label=document.createElement('label'),sel=document.createElement('select');
+ label.textContent='Cartão do material · '+c;
+ for(const {a,l} of opcoes){
+   sel.append(new Option(opcoes.some(o=>o.a.id!==a.id&&o.a.nome===a.nome)?(l?identificar(l):'Sem saldo')+' · '+a.nome:a.nome,String(a.id)));
+ }
+ sel.value=String(m.id);
+ sel.onchange=()=>{
+   const id=sel.value;sel.value=String(m.id);
+   if(window.appMateriais?.enviandoRetirada||!u||u!==window.acessoSeguro?.atual()||!window.auth?.pode('registrar_retirada'))return;
+   const destino=estoque().find(a=>String(a.id)===id&&a.lotes&&codigo(a)===c&&padronizar(a.unidade||'un.')===padronizar(m.unidade||'un.'));
+   if(!destino)return window.app.mostrarAlerta('Reabra a retirada para conferir o estoque.','warning');
+   selecionarCartao(destino,'');
+ };
+ label.append(sel);area.append(label);area.hidden=false;
+}
+document.addEventListener('click',ev=>{
+ const b=ev.target.closest?.('[data-pp-entrada]');
+ if(!b||!b.closest('#materiaisContainer')||!window.auth?.pode('editar_materiais'))return;
+ const m=estoque().find(a=>String(a.id)===b.dataset.ppEntrada);
+ if(m)entrada({...m,origem:m.dataCriacao});
+});
+
 function configurar(m){
+ configurarCodigo(m);
  const ativo=Array.isArray(m?.lotes),c=el('pp-controle'),t=el('pp-ativos'),q=el('quantidadeMaterial'),box=el('pp-linhas');
  q.readOnly=ativo;q.min=ativo?'0':'1';c.checked=c.disabled=ativo;
  const campos=[...t.querySelectorAll('[data-dias]')];
@@ -37,19 +200,19 @@ function configurar(m){
    t.hidden=!c.checked;campos.forEach(x=>x.disabled=!c.checked);
    el('pp-adicionar').hidden=ativo;
    box.replaceChildren();if(!c.checked)return;
-   if(ativo)box.innerHTML=resumo([m])+'<small>Use Registrar entrada na ficha para acrescentar saldo.</small>';
+   if(ativo)box.innerHTML=resumo([m])+'<small>Use Registrar entrada no cartão para acrescentar saldo.</small>';
    else add();
  }
  c.onchange=mostrar;el('pp-adicionar').onclick=add;mostrar();
 }
 function cadastro(m,q){
- if(!el('pp-controle').checked){L.exigir(!m?.lotes,'Não é possível desativar lotes já vinculados.');return {}}
+ if(!el('pp-controle').checked){L.exigir(!m?.lotes,'Não é possível desativar lotes já vinculados.');return codigoCadastro(m)}
  const faixas=[...el('pp-ativos').querySelectorAll('[data-dias]')].map(f=>Number(f.value));
  L.exigir(faixas.every(d=>Number.isInteger(d)&&d>=0&&d<=730)&&faixas[0]>faixas[1]&&faixas[1]>faixas[2],'Informe os prazos de alerta em ordem decrescente.');
  const lotes=m?.lotes||[...el('pp-linhas').querySelectorAll('[data-linha]')].map(coletar);
  if(m)L.exigir(Number(m.quantidade)===q,'Confira o saldo físico atual antes de ativar os lotes.');
  L.conferir({quantidade:q,lotes});
- return {lotes,faixas};
+ return {lotes,faixas,...codigoCadastro(m)};
 }
 // O aviso de validade independe de haver uma sugestão de troca.
 // Não comparar materiais pela descrição nem escolher lotes pela numeração.
@@ -103,14 +266,16 @@ function avisoDeValidade(aviso,m,lotes,sel,atualizar){
  }
  aviso.hidden=false;
 }
-function selecao(m,qt,preferido=''){
+function selecao(m,qt,preferido='',individual=false){
  const box=document.createElement('div');box.className='pp-lote';box.dataset.plano=String(m.id);
  const disp=L.disponiveis(m),rot=l=>l.codigo+' · '+L.exibir(l.validade)+' · saldo '+l.saldo;
  box.innerHTML='<label>'+texto(m.nome)+' · Retirar primeiro de<select aria-label="Lote inicial">'+disp.map(l=>'<option value="'+texto(l.codigo)+'">'+texto(rot(l))+'</option>').join('')+'</select></label><div class="pp-aviso" role="status" aria-atomic="true" hidden></div><p aria-live="polite"></p>';
  const sel=box.querySelector('select'),aviso=box.querySelector('.pp-aviso');
  if(disp.some(l=>l.codigo===preferido))sel.value=preferido;
+ const conferirCartoes=individual?comparar(m,sel,atualizar):null;
  function atualizar(){
-   avisoDeValidade(aviso,m,disp,sel,atualizar);
+   if(conferirCartoes?.()){aviso.replaceChildren();aviso.hidden=true}
+   else avisoDeValidade(aviso,m,disp,sel,atualizar);
    const p=box.querySelector('p');
    try{
      const plano=L.sugerir(m,qt(),sel.value);
@@ -122,8 +287,11 @@ function selecao(m,qt,preferido=''){
 }
 function abrirRetirada(m,preferido){
  const box=el('pp-retirada'),q=el('retiradaQuantidade');box.replaceChildren();q.oninput=null;
+ for(const k of ['pp-cartoes','pp-comparacao']){
+  const area=el(k);area.replaceChildren();area.hidden=true;area.conferir=null;
+ }
  if(!m.lotes)return;
- try{const t=selecao(m,()=>Number(q.value),preferido);box.append(t);q.oninput=t.prev}catch{box.textContent='Confira a composição do estoque por lote.'}
+ try{cartoes(m);const t=selecao(m,()=>Number(q.value),preferido,true);box.append(t);q.oninput=t.prev}catch{box.textContent='Confira a composição do estoque por lote.'}
 }
 function obter(m,n,raiz){
  if(!m?.lotes)return null;
@@ -132,7 +300,10 @@ function obter(m,n,raiz){
  const plano=JSON.parse(box.dataset.confirmado);
  L.aplicar(m,n,plano);return plano;
 }
-function retirada(m,n){return obter(m,n,el('pp-retirada'))}
+function retirada(m,n){
+ el('pp-comparacao').conferir?.(m);
+ return obter(m,n,el('pp-retirada'));
+}
 function kit(rows,box){
  for(const r of rows)if(r.material?.lotes){
   try{const el=selecao(r.material,()=>r.total);box.append(el);if(!el.dataset.confirmado)r.ok=false}catch{box.append('Confira os lotes de '+r.material.nome);r.ok=false}
@@ -153,7 +324,38 @@ function entrada(x){
  const operacao=chave();aviso.textContent='';box.replaceChildren();
  d.querySelector('h3').textContent='Entrada de '+x.nome;
  const b=form.querySelector('[type=submit]');b.disabled=false;
- if(x.lotes)box.append(linha());else box.innerHTML='<label>Quantidade recebida<input type="number" min="1" step="1" required></label>';
+ const saldo=document.createElement('p');
+ saldo.textContent='Saldo atual: '+x.quantidade+' un.';
+ box.append(saldo);
+ if(x.lotes){
+  const row=linha();
+  row.querySelector('[data-k=saldo]').parentElement.firstChild.textContent='Quantidade recebida *';
+  row.querySelector('[data-k=validade]').min=L.dia();
+  box.append(row);
+ }else{
+  const label=document.createElement('label');
+  label.innerHTML='Quantidade recebida *<input type="number" min="1" step="1" required>';
+  box.append(label);
+  const dica=document.createElement('p');
+  dica.textContent='Este cartão está sem controle por lote. Para lançar com validade, ative essa opção em Editar e identifique o saldo atual antes da entrada.';
+  box.append(dica);
+  if(Number(x.quantidade)>0){
+   const editar=document.createElement('button');
+   editar.type='button';editar.textContent='Configurar lotes';
+   editar.onclick=()=>{
+    if(b.disabled||window.acessoSeguro.atual()!==u)return;
+    d.close();window.appMateriais.abrirModalEditar(x.id);
+    if(!el('pp-controle').checked)el('pp-controle').click();
+    destacar(el('pp-controle'));
+   };box.append(editar);
+  }
+ }
+ const qtd=box.querySelector('[data-k=saldo]')||box.querySelector('input');
+ const fim=document.createElement('p');fim.setAttribute('aria-live','polite');box.append(fim);
+ qtd.oninput=()=>{
+  const n=Number(qtd.value);
+  fim.textContent=Number.isSafeInteger(n)&&n>0?'Saldo após a entrada: '+(Number(x.quantidade)+n)+' un.':'';
+ };
  form.onsubmit=async e=>{
    e.preventDefault();if(b.disabled||window.acessoSeguro.atual()!==u||!window.auth.pode('editar_materiais'))return;
    b.disabled=true;
@@ -161,11 +363,11 @@ function entrada(x){
      const l=x.lotes?coletar(box):null;
      const salvo=await window.__fb.receberMaterial(x.id,String(x.origem||''),l?l.saldo:Number(box.querySelector('input').value),l,operacao);
      if(window.acessoSeguro.atual()!==u)return;
-     const appM=window.appMateriais;appM.materiais=appM.materiais.map(m=>m.id===x.id?{...m,quantidade:salvo.quantidade,...(salvo.lotes?{lotes:salvo.lotes}:{})}:m);
+     const appM=window.appMateriais;appM.materiais=appM.materiais.map(m=>m.id===x.id?{...m,quantidade:salvo.quantidade,dataAtualizacao:salvo.dataAtualizacao||m.dataAtualizacao,...(salvo.lotes?{lotes:salvo.lotes}:{})}:m);
      appM.buscarMateriais();d.close();window.app.mostrarAlerta('Entrada registrada.','success');
    }catch(err){aviso.textContent=err.code==='kit/validation'?err.message:'Confira o estoque e a rede. Tente novamente nesta janela.'}
    finally{b.disabled=false}
- };d.querySelector('[type=button]').onclick=()=>d.close();d.showModal();
+ };d.querySelector('.btn-group [type=button]').onclick=()=>d.close();d.showModal();
 }
-window.Validade={cadastro,configurar,abrirRetirada,retirada,kit,planos,resumo,entrada,selo};
+window.Validade={codigo,cadastro,configurar,abrirRetirada,retirada,kit,planos,resumo,entrada,selo};
 })();
