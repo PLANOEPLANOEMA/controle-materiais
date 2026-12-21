@@ -26,7 +26,7 @@ function grafico(valor){
  a.setAttribute('role','img');a.setAttribute('aria-label','Código QR da etiqueta');return a;
 }
 function ativar(s,auth){
- const ativa=()=>!!s?.uid&&!!s.obra&&s.area==='obra'&&s===window.acessoSeguro?.atual()&&
+ const ativa=()=>!document.body.hidden&&!!s?.uid&&!!s.obra&&s.area==='obra'&&s===window.acessoSeguro?.atual()&&
   ['admin','engenharia','almoxarife','go'].includes(s.role)&&document.body.classList.contains('autorizado');
  if(!ativa()||document.getElementById('pp-leitor'))return;
  const permite=a=>ativa()&&['admin','almoxarife'].includes(s.role)&&auth.pode(a);
@@ -43,7 +43,7 @@ function ativar(s,auth){
  }
  function encerrar(){
    parar();conteudo.replaceChildren();if(painel.open)painel.close();
-   document.body.classList.remove('pp-imprime');anterior?.focus();anterior=null;
+   if(document.body.classList.contains('pp-imprime'))document.body.classList.remove('pp-imprime');anterior?.focus();anterior=null;
  }
  function tela(t){
    parar();if(!ativa()){encerrar();return -1}
@@ -55,7 +55,14 @@ function ativar(s,auth){
  painel.addEventListener('cancel',ev=>{ev.preventDefault();encerrar()});
  addEventListener('pagehide',encerrar);
  document.addEventListener('visibilitychange',()=>{if(document.hidden&&painel.querySelector('video'))encerrar()});
- new MutationObserver(()=>{if(!ativa())encerrar()}).observe(document.body,{attributes:true,attributeFilter:['class']});
+ const observarSessao=new MutationObserver(()=>{
+   if(ativa())return;
+   observarSessao.disconnect();
+   encerrar();
+   const entrada=document.getElementById('pp-entrada');
+   if(entrada?.open)entrada.close();
+ });
+ observarSessao.observe(document.body,{attributes:true,attributeFilter:['class','hidden']});
  function erro(t){
    if(tela('Consulta indisponível')<0)return;
    conteudo.append(criar('p','pp-aviso',t),botao('Ler outra etiqueta',ler,'pp-forte'));
