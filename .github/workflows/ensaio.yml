@@ -1,7 +1,7 @@
 name: Conferir a entrada em Android 9 e 14 antes da publicação
 on:
   push:
-    branches: [android-contrato-37]
+    branches: [android-controle-38]
   workflow_dispatch:
 permissions:
   contents: read
@@ -67,7 +67,7 @@ jobs:
           }
           GRADLE
           bash ./gradlew -I "$RUNNER_TEMP/central.gradle" --no-daemon --max-workers=2 assembleRelease
-          cp app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/v37.apk"
+          cp app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/v38.apk"
       - name: Testar as telas e os atalhos, sem conectar contas
         run: |
           set -euo pipefail
@@ -78,13 +78,13 @@ jobs:
           export QA="$(openssl rand -hex 30)"
           trap 'rm -f teste.p12; unset QA' EXIT
           keytool -genkeypair -keystore teste.p12 -alias qa -storetype PKCS12 -storepass:env QA -keypass:env QA -keyalg RSA -keysize 3072 -validity 1 -dname CN=Teste
-          for n in 37; do
+          for n in 38; do
             zipalign -P 16 -f 4 "v$n.apk" "a$n.apk"
             apksigner sign --ks teste.p12 --ks-pass env:QA --out "qa/PlanoEPlano-1.0.$n.apk" "a$n.apk"
           done
           app=com.plano.controlemateriais.obras
-          arq=qa/PlanoEPlano-1.0.37.apk
-          printf 'PlanoObras-v1\n%s\n37\n1.0.37\n%s\n%s\n' "$app" "$(stat -c %s "$arq")" "$(sha256sum "$arq"|cut -d' ' -f1)" > manifesto
+          arq=qa/PlanoEPlano-1.0.38.apk
+          printf 'PlanoObras-v1\n%s\n38\n1.0.38\n%s\n%s\n' "$app" "$(stat -c %s "$arq")" "$(sha256sum "$arq"|cut -d' ' -f1)" > manifesto
           openssl pkcs12 -in teste.p12 -passin env:QA -nodes -nocerts 2>/dev/null | openssl dgst -sha256 -sign /dev/stdin manifesto | openssl base64 -A > assinatura
           cat manifesto assinatura > oficial
           echo >> oficial
@@ -97,7 +97,7 @@ jobs:
           for i in $(seq 1 50); do if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == "1" ]]; then break; fi; sleep 2; done
           adb shell input keyevent 82
           adb reverse tcp:8877 tcp:8877
-          adb install qa/PlanoEPlano-1.0.37.apk
+          adb install qa/PlanoEPlano-1.0.38.apk
           adb shell wm size 550x1024
           adb shell wm density 170
           adb shell dumpsys webviewupdate | grep -i 'current webview' || true

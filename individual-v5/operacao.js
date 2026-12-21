@@ -86,7 +86,8 @@ function montar(doc,restrito=false){
  const materiais=base.map((m,i)=>{
    const chave=txt(m.id);
    if(chave)indices.set(chave,indices.has(chave)?null:i);
-   return {nome:txt(m.nome),unidade:txt(m.unidade),quantidade:num(m.quantidade),minimo:num(m.estoqueMinimo??m.quantidadeMinima)};
+   return {nome:txt(m.nome),unidade:txt(m.unidade),quantidade:num(m.quantidade),
+    ...(Array.isArray(m.lotes)&&globalThis.Lotes?{validade:globalThis.Lotes.listar([m]).map(({codigo,validade,saldo,status,local})=>({codigo,validade,saldo,status,local}))}:{}),minimo:num(m.estoqueMinimo??m.quantidadeMinima)};
  });
  const movimentos=lista(y,'movimentacoes').map(m=>({indice:indices.get(txt(m.materialId))??null,materialNome:txt(m.materialNome),quantidade:num(m.quantidade),tipo:txt(m.tipo),dataHora:txt(m.dataHora||m.data)}));
  const entregas=lista(doc.entregas_materiais,'registros');

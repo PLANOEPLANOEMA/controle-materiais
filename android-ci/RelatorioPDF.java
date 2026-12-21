@@ -16,6 +16,18 @@ import java.io.OutputStream;
 @CapacitorPlugin(name = "RelatorioPDF")
 public class RelatorioPDF extends Plugin {
     @PluginMethod
+    public void etiquetas(PluginCall call) {
+        getActivity().runOnUiThread(()->{
+            try {
+                android.print.PrintManager pm=(android.print.PrintManager)getActivity().getSystemService(android.content.Context.PRINT_SERVICE);
+                pm.print("Etiquetas",getBridge().getWebView().createPrintDocumentAdapter("Etiquetas"),
+                    new android.print.PrintAttributes.Builder().setMediaSize(android.print.PrintAttributes.MediaSize.ISO_A4).build());
+                call.resolve();
+            } catch(Exception e){call.reject("Falha ao imprimir");}
+        });
+    }
+
+    @PluginMethod
     public void salvar(PluginCall call) {
         String nome = call.getString("nome", "");
         String texto = call.getString("base64", "");

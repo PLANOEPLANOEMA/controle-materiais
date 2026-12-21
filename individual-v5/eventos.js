@@ -2,6 +2,7 @@
 (()=>{
 'use strict';
 const acoes={
+  150:['click',function(){appMateriais.encerrarEdicaoGrupo()}],
   1:['error',function(event){this.src='./logo.png';}],
   2:['submit',function(event){event.preventDefault(); auth.login(event)}],
   3:['click',function(event){auth.toggleSenha()}],
@@ -87,7 +88,7 @@ const acoes={
   83:['click',function(event){floorRooms.close()}],
   84:['click',function(event){appMateriais.fecharModalKits()}],
   85:['click',function(event){appMateriais.abrirEditorKit()}],
-  86:['click',function(event){appMateriais.carregarExemploKitLoucas()}],
+  86:['click',function(event){appMateriais.editarGrupo(Number(this.getAttribute('data-click-0')))}],
   87:['submit',function(event){appMateriais.salvarKit(event)}],
   88:['click',function(event){appMateriais.adicionarLinhaKit()}],
   89:['click',function(event){appMateriais.cancelarEditorKit()}],

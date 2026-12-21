@@ -22,7 +22,7 @@ def instalada():
  s=adb('dumpsys','package','com.plano.controlemateriais.obras')
  return re.search(r'versionCode=(\d+)',s)[1]
 
-assert instalada()=='37'
+assert instalada()=='38'
 botao(['controle de materiais'],True,20)
 botao(['entrar na obra'],False)
 def conferir():

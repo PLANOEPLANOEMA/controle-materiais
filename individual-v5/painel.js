@@ -33,7 +33,29 @@ const data=t=>new Date(t).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',
 function abrir(api){
  const box=document.createElement('div');box.id='area-geral';document.body.append(box);
  const r=box.attachShadow({mode:'open'}),$=s=>r.querySelector(s),u=api.u;
- const estilo=window.estiloGeral?`<style>${window.estiloGeral}</style>`:'<link rel="stylesheet" href="./individual-v5/painel.css?v=30">';
+ const estilo=window.estiloGeral?`<style>${window.estiloGeral}</style>`:'<link rel="stylesheet" href="./individual-v5/painel.css?v=38">';
+
+ let escopo='destaques',de='',ate='',autor='',tamanho=100;
+ const categoria=e=>['entrada','supervisao','painel'].includes(e.evento)?'acessos':['estoque','pedido','estorno'].includes(e.evento)?'operacao':'seguranca';
+ const relevante=e=>categoria(e)!=='acessos';
+ const diaAud=t=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date(t));
+ const opcoes=(op,valor)=>op.map(([k,v])=>`<option value="${esc(k)}" ${k===valor?'selected':''}>${esc(v)}</option>`).join('');
+ const aud=()=>`<div class="pp-hist">
+ <label>Exibir<select id="ppTipo">${opcoes([['destaques','Ações principais'],['operacao','Operação'],['seguranca','Segurança e gestão'],['acessos','Acessos'],['todos','Tudo']],escopo)}</select></label>
+ <label>Usuário<select id="ppPessoa">${opcoes([['','Todos'],...Array.from(new Set(dados.eventos.map(e=>e.uid).filter(Boolean)),id=>[id,nome(id)])],autor)}</select></label>
+ <label>De<input id="ppDe" type="date" value="${esc(de)}"></label><label>Até<input id="ppAte" type="date" value="${esc(ate)}"></label></div>
+ <p>${dados.eventos.length} eventos carregados · horário de Brasília. Para ver entradas, selecione Acessos.</p>`;
+ function destaque(v){
+   const t=['Crítico','Crítica','Excedido','Esgotado','Vencido','Sem saldo','Abaixo do mínimo'].includes(v)?'risco':
+    ['Atenção','Alerta','No mínimo','Cobertura curta','Conferir saldo','Parcial','Em aberto','Em Aberto'].includes(v)?'cuidado':
+    ['Saldo OK','Regular','Concluído','Concluída','OK'].includes(v)?'ok':'neutro';
+   return `<span class="pp-selo ${t}">${esc(v||'—')}</span>`
+ }
+ function validades(os){
+   const lotes=os.flatMap(o=>(o.materiais||[]).flatMap(m=>(m.validade||[]).map(l=>({...l,obra:o.nome,nome:m.nome})))).sort((a,b)=>a.validade.localeCompare(b.validade));
+   if(!lotes.length)return '';
+   return `<details class="pp-val"><summary>Validade dos lotes · ${lotes.filter(l=>l.status!=='Regular').length} em alerta</summary>${lotes.map(l=>`<p>${destaque(l.status)} ${esc(l.obra)} · ${esc(l.nome)} · ${esc(l.codigo)} · ${esc(l.validade.split('-').reverse().join('/'))} · Saldo ${esc(l.saldo)}</p>`).join('')}</details>`
+ }
  let dados={obras:[],usuarios:[],eventos:[]},aba='inicio',selecionada='',termo='',obraFiltro='',espera=false,geracao=0;
  const supervisao=u.role==='supervisor'&&!u.geral;
  const ehSupervisor=p=>Object.values(p?.obras||{}).includes('supervisor');
@@ -73,7 +95,10 @@ function abrir(api){
  function resultados(){
   if(aba==='obras')return cards(dados.obras.filter(o=>filtrar([o.nome,o.codigo,o.endereco,o.responsavel].join(' '),termo)));
   if(aba==='pessoas')return listaPessoas(dados.usuarios.filter(p=>(!obraFiltro||p.geral||Object.hasOwn(p.obras||{},obraFiltro))&&filtrar([p.nome,p.email,...Object.values(p.obras||{}).map(x=>cargos[x])].join(' '),termo)));
-  return log(dados.eventos.filter(e=>(!obraFiltro||e.obra===obraFiltro)&&filtrar([eventos[e.evento],nome(e.uid),e.origem,tituloObra(e.obra)].join(' '),termo)));
+  const mostrar=dados.eventos.filter(e=>(escopo==='todos'||(escopo==='destaques'?relevante(e):escopo===categoria(e)))&&
+   (!autor||autor===e.uid)&&(!de||diaAud(e.quando)>=de)&&(!ate||diaAud(e.quando)<=ate)&&
+   (!obraFiltro||e.obra===obraFiltro)&&filtrar([eventos[e.evento],nome(e.uid),e.origem,tituloObra(e.obra)].join(' '),termo));
+  return log(mostrar)+(dados.eventos.length>=tamanho&&api.maisEventos?bot('maisEventos','Carregar mais 100 eventos','plus','','link'):'');
  }
  function relatorio(o){
    if(!o?.ativo||!(u.geral||supervisao)||api.demo||api.retrato)return '';
@@ -88,7 +113,7 @@ function abrir(api){
     return `${bot('obras','Todas as obras','voltar','','link')}<div class="cab"><div><small>${esc(o.codigo)} · ${o.ativo?'Ativa':'Pausada'}</small><h1>${esc(o.nome)}</h1><p>${esc(o.endereco||'Sem endereço')} · ${esc(o.responsavel||'Sem responsável')}</p></div><div class="acoes">${bot('editarObra','Editar','editar',o.id)}${gerencia()?bot('excluirObra','Excluir obra','lixeira',o.id,'perigo'):''}${o.ativo?bot('entrar',api.demo?'Simular app':'Abrir controles','prox',o.id,'forte'):''}</div></div>
     ${relatorio(o)}${o.ativo?resumoModulos()+grade(abasDados.slice(0,4).map(([n,k],j)=>[n,k,['caixa','move','historico','obras'][j]])):vazio('Acesso pausado. Edite a obra para reativá-la.')}
     <div class="dividir"><div class="bloco"><div class="tit"><h2>Equipe da obra</h2>${bot('novaPessoa','Vincular','plus',o.id,'link')}</div>${listaPessoas(ps)}</div>
-    <div class="bloco"><h2>Atividade da obra</h2>${log(dados.eventos.filter(e=>e.obra===o.id).slice(0,5))}</div></div>
+    <div class="bloco"><h2>Atividade da obra</h2>${log(dados.eventos.filter(e=>relevante(e)&&e.obra===o.id).slice(0,5))}</div></div>
     ${o.ativo?`<div class="bloco"><div class="tit"><h2>Estoque</h2><small>${rom} romaneios</small></div>${(o.materiais||[]).slice(0,12).map(m=>`<div class="linha"><span class="flex">${esc(m.nome||m.material||'Item cadastrado')}</span><b>${esc(m.quantidade)} ${esc(m.unidade||'')}</b></div>`).join('')||vazio('Obra sem materiais cadastrados.')}</div>`:''}`;
  }
  const pendentes=()=> (dados.solicitacoes||[]).filter(s=>s.status==='pendente');
@@ -175,7 +200,7 @@ function abrir(api){
    const datas=prontas.map(o=>o.horaResumo).filter(Boolean);
    if(datas.length)avisos.push('Resumo mais antigo do recorte em '+dia(Math.min(...datas))+'. Atualize para conferir alterações.');
    return `<div class="cab recorte"><h2>Operação ${selecionada?'da obra':'por obra'}</h2>${selecionada?'':`<select id="recorteObras" aria-label="Selecionar obra do painel"><option value="">Todas as obras ativas (${obras.length})</option>${obras.map(o=>`<option value="${esc(o.id)}" ${recorte===o.id?'selected':''}>${rotuloObra(o)}</option>`).join('')}</select>`}</div>
-     ${avisos.map(a=>`<div class="nota">${esc(a)}</div>`).join('')}<div class="consultas">${cartoes}</div>${modulo?detalharModulo(os):''}`;
+     ${avisos.map(a=>`<div class="nota">${esc(a)}</div>`).join('')}${validades(os)}<div class="consultas">${cartoes}</div>${modulo?detalharModulo(os):''}`;
  }
  function colunas(k,v){
    const quando=dia(v.data)+(v.horario?' · '+v.horario:'');
@@ -211,7 +236,7 @@ function abrir(api){
    const lista=ds.filter(l=>(!estadoFiltro||estadoFiltro===l.at(-1))&&filtrar(l.join(' '),busca));
    const total=lista.length;
    if(!total)return vazio(ds.length?'Nenhum resultado para os filtros.':'Sem registros para este recorte.');
-   const tr=lista.slice(0,limite).map(l=>`<tr>${l.map((v,j)=>`<td data-campo="${labels[j]}">${esc(v||'—')}</td>`).join('')}</tr>`).join('');
+   const tr=lista.slice(0,limite).map(l=>`<tr>${l.map((v,j)=>`<td data-campo="${labels[j]}">${labels[j]==='Situação'?destaque(v):esc(v||'—')}</td>`).join('')}</tr>`).join('');
    return `<div class="tabelaOps"><table><thead><tr>${labels.map(t=>`<th scope="col">${t}</th>`).join('')}</tr></thead><tbody>${tr}</tbody></table></div>
       <div class="tit fimOps"><small role="status">${Math.min(total,limite)} de ${total} registros</small>${total>limite?bot('maisLinhas','Mostrar mais','plus','','link'):''}</div>`;
  }
@@ -256,13 +281,13 @@ function abrir(api){
   if(!u.geral)return `<div class="cab"><div><h1>Escolha uma obra</h1><p>${api.operacaoSupervisor?'Supervisor · Administração nas obras vinculadas':'Você só verá as obras liberadas para sua conta.'}</p></div></div>${cards(dados.obras.filter(o=>o.ativo))}`;
   if(selecionada&&pegar(selecionada))return detalhe(pegar(selecionada));
   if(aba==='pedidos')return solicitacoes();
-  if(aba!=='inicio')return `<div class="cab"><h1>${abas[aba]}</h1>${atalhos()}${aba==='historico'?'<small>Até 100 eventos · horário de Brasília</small>':aba==='obras'?bot('novaObra','Nova obra','plus','','forte'):`<div class="acoes">${bot('novoSupervisor','Novo supervisor','obras')}${bot('novaPessoa','Novo usuário','plus','','forte')}</div>`}</div>${filtro()}<div id="resultados" class="${aba==='obras'?'':'bloco'}">${resultados()}</div>`;
+  if(aba!=='inicio')return `<div class="cab"><h1>${abas[aba]}</h1>${atalhos()}${aba==='historico'?'':aba==='obras'?bot('novaObra','Nova obra','plus','','forte'):`<div class="acoes">${bot('novoSupervisor','Novo supervisor','obras')}${bot('novaPessoa','Novo usuário','plus','','forte')}</div>`}</div>${aba==='historico'?aud():''}${filtro()}<div id="resultados" class="${aba==='obras'?'':'bloco'}">${resultados()}</div>`;
   const os=listaAtiva(),max=Math.max(1,...os.map(o=>metricas(o)[1]));
   return `<div class="cab"><div><h1>Visão geral</h1><p>${api.demo?'Selecione uma obra para simular o app. Os dados voltam ao início ao recarregar.':'Operação consolidada das obras ativas'}</p></div><div class="acoes">${api.demo?bot('verSupervisor','Visão do supervisor','obras'):''}${bot('novaObra','Nova obra','plus','','forte')}</div></div>
   <div id="pendentes">${avisoPendentes()}</div>
   ${resumoModulos()}<div class="faixaEquipe"><b>${dados.obras.filter(o=>o.ativo).length} obras ativas</b><span>${dados.usuarios.filter(ativo).length} contas ativas</span>${bot('pessoas','Gerenciar usuários','pessoas','','link')}</div>
   <div class="tit"><h2>Minhas obras</h2>${bot('obras','Ver todas','prox','','link')}</div>${cards(os.slice(0,3))}
-  <div class="dividir"><div class="bloco"><h2>Movimentações por obra</h2><p>Registros acumulados</p>${os.map(o=>`<div class="barra"><div class="tit"><b>${esc(o.nome)}</b><span>${metricas(o)[1]}</span></div><div class="trilho"><div style="width:${metricas(o)[1]/max*100}%"></div></div></div>`).join('')||vazio('Cadastre uma obra para começar.')}</div><div class="bloco"><div class="tit"><h2>Atividade recente</h2>${bot('historico','Ver tudo',null,'','link')}</div>${log(dados.eventos.slice(0,4))}</div></div>`;
+  <div class="dividir"><div class="bloco"><h2>Movimentações por obra</h2><p>Registros acumulados</p>${os.map(o=>`<div class="barra"><div class="tit"><b>${esc(o.nome)}</b><span>${metricas(o)[1]}</span></div><div class="trilho"><div style="width:${metricas(o)[1]/max*100}%"></div></div></div>`).join('')||vazio('Cadastre uma obra para começar.')}</div><div class="bloco"><div class="tit"><h2>Atividade recente</h2>${bot('historico','Ver tudo',null,'','link')}</div>${log(dados.eventos.filter(relevante).slice(0,4))}</div></div>`;
  }
  function desenhar(){
   r.innerHTML=estilo+`<div class="shell"><aside><div class="marca"><img src="${esc(api.logo||'./logo.png')}" alt="Plano &amp; Plano"><div>Controle de<br>Materiais</div></div><div class="links">${Object.entries(abas).filter(([id])=>u.geral||id==='obras').map(([id,n])=>bot(id,n,id,'',((selecionada?'obras':aba)===id?'ligado':''))).join('')}</div>
@@ -271,6 +296,8 @@ function abrir(api){
   <div class="pagina">${tela()}</div></div></div><dialog></dialog><div id="notice" role="status"></div>`;
   contador();
   ativarConsultas();
+  for(const [k,fn] of [['ppTipo',v=>escopo=v],['ppPessoa',v=>autor=v],['ppDe',v=>de=v],['ppAte',v=>ate=v]])
+   $('#'+k)?.addEventListener('change',e=>{fn(e.target.value);$('#resultados').innerHTML=resultados()});
   $('#pesquisa')?.addEventListener('input',e=>{termo=e.target.value;$('#resultados').innerHTML=resultados()});
   $('#filtro')?.addEventListener('change',e=>{obraFiltro=e.target.value;$('#resultados').innerHTML=resultados()});
  }
@@ -286,7 +313,7 @@ function abrir(api){
  function mensagem(t){clearTimeout(timer);const n=$('#notice');n.textContent=t;timer=setTimeout(()=>n.textContent='',4700)}
  async function carregar(){
    const v=++geracao;
-   try{const novo=await api.carregar();if(v!==geracao)return;dados=novo;
+   try{const novo=await api.carregar();if(v!==geracao)return;dados=novo;tamanho=100;
     if(recorte&&!pegar(recorte)?.ativo)recorte='';
     if(selecionada&&!pegar(selecionada))selecionada='';
     desenhar()}
@@ -371,11 +398,16 @@ function abrir(api){
     finally{sb.disabled=false;espera=false}
   };
  }
- r.addEventListener('click',ev=>{
+ r.addEventListener('click',async ev=>{
   const b=ev.target.closest('button[data-a]');if(!b||espera)return;
   const {a,id}=b.dataset;
   if(a==='cancelar')return $('dialog').close();
   if(a==='sair'){desligar?.();return api.fechar()}
+  if(a==='maisEventos'&&u.geral&&api.maisEventos){
+    const v=geracao,n=tamanho+100;
+    try{const itens=await api.maisEventos(n);if(v===geracao&&aba==='historico'){dados.eventos=itens;tamanho=n;desenhar()}}
+    catch{mensagem('Não foi possível consultar eventos anteriores.')}return
+  }
   if(a==='atualizar')return carregar();
   if(['consulta','excel'].includes(a)){
     if(!id||selecionada!==id||!pegar(id)?.ativo||!(u.geral||supervisao)||!api.paraRelatorio||api.demo||api.retrato)return;
