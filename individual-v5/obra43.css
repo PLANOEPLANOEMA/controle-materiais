@@ -37,3 +37,24 @@ dialog.pp-obra::backdrop{background:#092748a6}
 .pp-d-painel article div .pp-d-vermelho{background:#ffedeb}
 .pp-obra[aria-busy=true] .pp-conteudo{opacity:.65;pointer-events:none}
 @media(max-width:520px){.pp-obra .pp-top,.pp-obra .pp-conteudo{padding:12px}.pp-obra .pp-d-grid{grid-template-columns:minmax(0,1fr)}.pp-obra .pp-acoes button{flex:1 1 auto}.pp-obra .pp-top h2{font-size:17px}.pp-obra .pp-box{padding:12px}}
+
+/* Entregas: mesmo tamanho e alinhamento para as duas ações. */
+.delivery-record-actions button.btn,
+.delivery-record-actions button.delete-btn {
+  box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center;
+  min-height:44px; padding:.6rem 1rem; border-radius:10px; gap:.45rem;
+  line-height:1.2;
+}
+.delivery-record-actions button.delete-btn {
+  appearance:none; background:#fff1f2; color:#ac1a32; border:1px solid #f4b6c1;
+  font-family:inherit; font-size:.92rem; font-weight:600; cursor:pointer;
+  transition:background-color .15s,color .15s,border-color .15s;
+}
+.delivery-record-actions button.delete-btn::before {
+  content:""; width:17px; height:18px; flex:none;
+  background: center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ac1a32' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6h18M9 6V3h6v3M5 6l1 13q0 2 2 2h8q2 0 2-2l1-13M10 10v7m4-7v7'/%3E%3C/svg%3E");
+}
+@media (hover:hover){.delivery-record-actions button.delete-btn:hover{background:#ffe1e5;border-color:#db7a8c}}
+.delivery-record-actions button.delete-btn:active{background:#ffcfd6}
+.delivery-record-actions button.delete-btn:focus-visible{outline:3px solid #ac1a32;outline-offset:3px}
+@media(max-width:520px){.delivery-record-actions button{flex:1 1 104px}}
