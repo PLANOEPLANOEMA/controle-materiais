@@ -1,7 +1,7 @@
-name: Android 1.0.43 · validação sem publicação
+name: Android 1.0.43 · compilar para assinatura externa
 on:
   push:
-    branches: [android-kits-diario-43]
+    branches: [compilar-entregas-43]
   workflow_dispatch:
 permissions:
   contents: read
@@ -57,3 +57,11 @@ jobs:
           if grep -q "application-debuggable" manifesto.txt; then exit 1; fi
           unzip -p alinhado.apk assets/public/obra.html | cmp - almoxarifado/www/obra.html
           sha256sum alinhado.apk
+
+      - name: Transferir o APK alinhado para assinatura privada
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Android-43-alinhado
+          path: ${{ runner.temp }}/alinhado.apk
+          retention-days: 1
+          if-no-files-found: error
