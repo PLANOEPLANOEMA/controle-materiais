@@ -33,7 +33,7 @@ const data=t=>new Date(t).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',
 function abrir(api){
  const box=document.createElement('div');box.id='area-geral';document.body.append(box);
  const r=box.attachShadow({mode:'open'}),$=s=>r.querySelector(s),u=api.u;
- const estilo=window.estiloGeral?`<style>${window.estiloGeral}</style>`:'<link rel="stylesheet" href="./individual-v5/painel.css?v=38">';
+ const estilo=window.estiloGeral?`<style>${window.estiloGeral}</style>`:'<link rel="stylesheet" href="./individual-v5/painel.css?v=43">';
 
  let escopo='destaques',de='',ate='',autor='',tamanho=100;
  const categoria=e=>['entrada','supervisao','painel'].includes(e.evento)?'acessos':['estoque','pedido','estorno'].includes(e.evento)?'operacao':'seguranca';
@@ -267,13 +267,24 @@ function abrir(api){
    $('#statusModulo')?.addEventListener('change',e=>{estadoFiltro=e.target.value;preencher()});
  }
  function limparFiltro(){busca='';estadoFiltro='';limite=20}
+ function indicadoresDiario(){
+   if(api.produto||api.retrato||api.demo)return '';
+   const obras=listaAtiva();
+   if(!obras.length)return '';
+   return '<section class="bloco pp-d-painel"><h2>Diário de Ocorrências</h2>'+obras.map(o=>{
+     const d=o.diario;
+     return '<article><b>'+esc(o.nome)+'</b>'+(d?
+      '<div><span>Em aberto <b>'+esc(d.abertos)+'</b></span><span>Pendências abertas <b>'+esc(d.pendencias)+'</b></span><span class="'+(d.urgentes?'pp-d-vermelho':'')+'">Urgentes em aberto <b>'+esc(d.urgentes)+'</b></span><span>Resolvidos <b>'+esc(d.concluidos)+'</b></span></div>':
+      '<small>Indicadores indisponíveis. Atualize o painel.</small>')+'</article>';
+   }).join('')+'</section>';
+ }
  function resumoSupervisor(){
    const os=dados.obras.filter(o=>o.ativo),o=os.find(x=>x.id===selecionada);
    const voltar=api.demo?bot('voltarGeral','Voltar à administração','voltar','','link'):'';
    if(api.produto&&!o)return `<div class="cab"><div><h1>Escolha uma obra</h1><p>Controle de Materiais · Somente consulta</p></div></div>${cards(os)}`;
    const titulo=api.retrato?'Consulta do backup':o?o.nome:'Minhas obras';
    return `${o?bot('obras',api.produto?'Trocar obra':'Minhas obras','voltar','','link'):''}${voltar}<div class="cab"><div><h1>${esc(titulo)}</h1><p>${esc(api.retrato||u.nome+' · Somente consulta das obras autorizadas')}</p></div><span class="tag">${api.retrato?'Arquivo local':'Supervisor'}</span></div>
-    ${relatorio(o)}${resumoModulos()}${o?'':`<div class="tit"><h2>Obras sob sua supervisão</h2></div>${cards(os.filter(x=>!recorte||x.id===recorte))}`}`;
+    ${relatorio(o)}${resumoModulos()}${indicadoresDiario()}${o?'':`<div class="tit"><h2>Obras sob sua supervisão</h2></div>${cards(os.filter(x=>!recorte||x.id===recorte))}`}`;
  }
 
  function tela(){
