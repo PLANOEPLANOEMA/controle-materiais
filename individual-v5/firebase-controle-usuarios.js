@@ -1,7 +1,7 @@
 import { app, atual, confirmarAdmin } from "./acesso.js?v=33";
 
 import {
-  serverTimestamp, getDocFromServer, getFirestore, doc, setDoc, getDoc, onSnapshot, deleteDoc, runTransaction
+  serverTimestamp, getDocFromServer, getDocsFromServer, collection, query, where, getFirestore, doc, setDoc, getDoc, onSnapshot, deleteDoc, runTransaction
 } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js";
 
 const db = getFirestore(app);
@@ -306,7 +306,7 @@ export async function registrarBaixaKitNaNuvem(payload) {
   const dataTeste = new Date(`${data}T00:00:00.000Z`);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(data) || Number.isNaN(dataTeste.getTime()) || dataTeste.toISOString().slice(0, 10) !== data) throw erroValidacaoKit('Informe uma data válida para a baixa.');
   const fingerprintBase = [kitId, String(payload?.kitUpdatedAt || ''), quantidadeKits, String(payload?.responsavel || '').trim(), String(payload?.funcao || '').trim(), String(payload?.setor || '').trim(), String(payload?.motivo || '').trim(), String(payload?.observacoes || '').trim(), String(payload?.lancadoPor || 'sistema')];
-  const fingerprint = JSON.stringify(payload?.data ? [...fingerprintBase, data, dataHora] : [...fingerprintBase, dataHora])+(payload.planos?'|'+JSON.stringify(payload.planos):'');
+  const fingerprint = JSON.stringify(payload?.data ? [...fingerprintBase, data, dataHora] : [...fingerprintBase, dataHora])+(payload.planos?'|'+JSON.stringify(payload.planos):'')+(payload.destino?'|'+JSON.stringify([payload.destino.obra,payload.destino.chave,payload.destino.versao]):'');
   return await runTransaction(db, async tx => {
     if (atual() !== operador) throw erroValidacaoKit('Sessão encerrada.');
     const [reciboSnap, kitsSnap, materiaisSnap, movimentacoesSnap] = await Promise.all([
@@ -327,6 +327,7 @@ export async function registrarBaixaKitNaNuvem(payload) {
       if (reciboExistente.fingerprint && reciboExistente.fingerprint !== fingerprint) throw erroValidacaoKit('Esta chave de operação já foi usada com dados diferentes. Não foi realizada nova baixa.');
       return { materiais: materiaisAtuais, movimentacoes: movimentacoesAtuais, recibo: reciboExistente, duplicada: true };
     }
+    const destino=await validarLocal(tx,operador,payload);
     const kits = kitsSnap.exists() && Array.isArray(kitsSnap.data().kits) ? kitsSnap.data().kits : [];
     const kit = kits.find(item => String(item.id) === kitId);
     if (!kit) throw erroValidacaoKit('Este kit não está sincronizado na nuvem. Atualize a tela e tente novamente.');
@@ -363,7 +364,7 @@ export async function registrarBaixaKitNaNuvem(payload) {
       id: `kitmov_${id}_${String(linha.material.id).replace(/[^a-zA-Z0-9_-]/g, '_')}`,
       tipo: 'saida',
       origem: 'baixa_kit',...(linha.plano?{plano:linha.plano}:{}),
-      idBaixaKit: id,
+      idBaixaKit: id, torre:destino.torre, pavimento:destino.pavimento,
       kitId,
       kitNome,
       quantidadeKits,
@@ -383,7 +384,10 @@ export async function registrarBaixaKitNaNuvem(payload) {
     const movimentacoesNovas = [...novasMovimentacoes, ...movimentacoesAtuais];
     const atualizadoEm = Date.now();
     if (atual() !== operador) throw erroValidacaoKit('Sessão encerrada.');
-    const recibo = { criadoPor: operador.uid, id, kitId, kitNome, quantidadeKits, responsavel, data, dataHora, fingerprint, itens: novasMovimentacoes.map(m => ({...(m.plano?{plano:m.plano}:{}), materialId: m.materialId, materialNome: m.materialNome, quantidade: m.quantidade })) };
+    const anterior=payload.destino.versao;
+    const ultima={id,kitNome,quantidade:quantidadeKits,responsavel,motivo,dataHora,nome:String(operador.nome||operador.uid).slice(0,120)};
+    eventoKit(tx,operador,destino,{versao:id,anterior,situacao:'utilizado',ultima});
+    const recibo = { localKit:destino.chave, anterior, motivo, criadoPor: operador.uid, id, kitId, kitNome, quantidadeKits, responsavel, data, dataHora, fingerprint, itens: novasMovimentacoes.map(m => ({...(m.plano?{plano:m.plano}:{}), materialId: m.materialId, materialNome: m.materialNome, quantidade: m.quantidade })) };
     tx.set(REF_MATERIAIS(), { materiais: materiaisNovos, updatedAt: atualizadoEm }, { merge: true });
     tx.set(REF_MOVIMENTACOES(), { materiais: materiaisNovos, materiaisUpdatedAt: atualizadoEm, movimentacoes: movimentacoesNovas, updatedAt: atualizadoEm }, { merge: true });
     tx.set(reciboRef, recibo);
@@ -835,4 +839,220 @@ export async function dadosEtiqueta(tipo) {
  if(atual()!==s)throw Error();
  return resultado;
 }
+
+
+// O documento do destino é o ponto de serialização da baixa, da solicitação e da decisão.
+function operadorObra(){
+ const s=atual();
+ if(!s?.uid||s.area!=='obra'||!s.obra||!['admin','almoxarife'].includes(s.role))throw erroValidacaoKit('Acesso indisponível para esta obra.');
+ return s;
+}
+function checarSessao(s){
+ if(atual()!==s)throw erroValidacaoKit('A sessão da obra mudou. Abra novamente.');
+}
+function administradorLocal(s){
+ return s.role==='admin'&&!s.geral&&!s.supervisao;
+}
+function limparParte(v,torre){
+ const raw=String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().trim().replace(/[º°ª]/g,'');
+ const t=raw.replace(torre?/^TORRE[\s:_-]*/:/^(?:PAVIMENTO|PAVTO|PAV|ANDAR)[\s:_]*/,'')
+  .replace(torre?/$/:/[\s.:-]*(PAVIMENTO|PAVTO|PAV|ANDAR)\.?$/,'').replace(/[ ._]/g,'').replace(/^(-?)0+(?=\d)/,'$1');
+ if(!/^-?[A-Z0-9]{1,22}$/.test(t))throw erroValidacaoKit('Informe a torre e o pavimento com letras e números.');
+ if(!torre&&['TERREO','T','-0'].includes(t))return '0';
+ return t;
+}
+function destinoKit(kit,torre,pavimento){
+ const kitId=String(kit);
+ if(!/^[a-zA-Z0-9_-]{1,80}$/.test(kitId))throw erroValidacaoKit('Selecione o kit.');
+ torre=limparParte(torre,true);pavimento=limparParte(pavimento,false);
+ return {kitId,torre,pavimento,chave:[kitId,torre,pavimento].join('~')};
+}
+const localKit=(s,d)=>doc(db,'obras',s.obra,'kitLocais',d.chave);
+const historicoKit=(s,d,id)=>doc(db,'obras',s.obra,'kitLocais',d.chave,'historico',id);
+function eventoKit(tx,s,d,campos){
+ checarSessao(s);
+ const evento={...d,...campos,uid:s.uid,autor:String(s.nome||s.uid).slice(0,120),quando:serverTimestamp()};
+ tx.set(localKit(s,d),evento);
+ tx.set(historicoKit(s,d,evento.versao),evento);
+}
+function novaChave(){
+ return Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
+}
+async function consultarLocal(kit,torre,piso){
+ const s=operadorObra(),d=destinoKit(kit,torre,piso),r=await getDocFromServer(localKit(s,d));
+ checarSessao(s);
+ return {...d,obra:s.obra,uid:s.uid,estado:r.exists()?r.data():null};
+}
+function podeRetirar(s,r,n){
+ return !r||r.situacao==='aprovado'&&r.solicitacao.uid===s.uid&&r.solicitacao.quantidade===n;
+}
+async function validarLocal(tx,s,p){
+ const a=p.destino;
+ if(!a||a.uid!==s.uid||a.obra!==s.obra)throw erroValidacaoKit('Confirme a torre e o pavimento nesta obra antes da baixa.');
+ const d=destinoKit(p.kitId,a.torre,a.pavimento);
+ const x=await tx.get(localKit(s,d)),r=x.exists()?x.data():null;
+ if(a.chave!==d.chave||a.versao!==(r?.versao||'')||!podeRetirar(s,r,p.quantidadeKits))
+   throw erroValidacaoKit('Destino já atendido ou alterado. Confira a retirada anterior e a autorização deste pavimento.');
+ return d;
+}
+async function solicitarKit(d,quantidade,motivo){
+ const s=operadorObra(),versao=novaChave(),k=destinoKit(d.kitId,d.torre,d.pavimento);
+ motivo=String(motivo||'').trim().replace(/\s+/g,' ');
+ if(motivo.replace(/\s/g,'').length<5||motivo.length>500||!Number.isSafeInteger(quantidade)||quantidade<1||d.obra!==s.obra||d.uid!==s.uid)throw erroValidacaoKit('Confira quantidade e justificativa (5 a 500 caracteres).');
+ return runTransaction(db,async tx=>{
+  const r=(await tx.get(localKit(s,k))).data();
+  if(!r||r.versao!==d.estado?.versao||!['utilizado','recusado'].includes(r.situacao))throw erroValidacaoKit('O pedido mudou. Consulte novamente.');
+  eventoKit(tx,s,k,{versao,anterior:r.versao,situacao:'pendente',ultima:r.ultima,solicitacao:{uid:s.uid,nome:String(s.nome||s.uid).slice(0,120),quantidade,motivo}});
+ });
+}
+async function trilhaKit(r){
+ const s=operadorObra(),d=destinoKit(r.kitId,r.torre,r.pavimento);
+ if(!administradorLocal(s)&&!s.geral)throw erroValidacaoKit('Acesso restrito à administração.');
+ const res=await getDocsFromServer(collection(db,'obras',s.obra,'kitLocais',d.chave,'historico'));
+ checarSessao(s);
+ return res.docs.map(x=>x.data()).sort((a,b)=>a.quando.toMillis()-b.quando.toMillis());
+}
+async function pedidosKit(){
+ const s=operadorObra();
+ if(!administradorLocal(s))throw erroValidacaoKit('A decisão cabe à Administração desta obra.');
+ const q=await getDocsFromServer(query(collection(db,'obras',s.obra,'kitLocais'),where('situacao','==','pendente')));
+ checarSessao(s);
+ return q.docs.map(x=>x.data()).sort((a,b)=>a.quando.toMillis()-b.quando.toMillis());
+}
+async function decidirKit(item,aprovar,parecer){
+ const s=operadorObra(),versao=novaChave(),d=destinoKit(item.kitId,item.torre,item.pavimento);
+ parecer=String(parecer||'').trim();
+ if(!administradorLocal(s)||parecer.length>300||typeof aprovar!=='boolean')throw erroValidacaoKit('Decisão indisponível.');
+ return runTransaction(db,async tx=>{
+  const r=(await tx.get(localKit(s,d))).data();
+  if(!r||r.versao!==item.versao||r.situacao!=='pendente')throw erroValidacaoKit('Pedido já atendido. Atualize os pedidos.');
+  eventoKit(tx,s,d,{versao,anterior:r.versao,situacao:aprovar?'aprovado':'recusado',ultima:r.ultima,solicitacao:r.solicitacao,parecer});
+ });
+}
+export const liberacoes={trilhaKit,consultarLocal,podeRetirar,solicitarKit,pedidosKit,decidirKit,administradorLocal,destinoKit};
+
+
+
+// Acervo permanente da obra. Cada anotação gera um evento imutável, inclusive na abertura.
+const tiposDiario=['Informativo','Preventivo','Ocorrência','Pendência'];
+const niveisDiario=['Normal','Alta','Urgente'];
+const estadosDiario=['Aberto','Em andamento','Resolvido'];
+function autorDiario(){
+ const s=operadorObra();
+ if(s.supervisao)throw erroValidacaoKit('O perfil de supervisão consulta os indicadores do Diário no Painel Geral.');
+ return s;
+}
+function validarDiario(ok,msg){
+ if(!ok)throw erroValidacaoKit(msg);
+}
+function campoDiario(v,max,min=0){
+ const t=String(v??'').trim();
+ validarDiario(t.length>=min&&t.length<=max,'Confira os campos do Diário e os limites de texto.');return t;
+}
+const idDiario=id=>typeof id==='string'&&/^[0-9a-f]{32}$/.test(id);
+const refDiario=(s,id,...p)=>doc(db,'obras',s.obra,'diario',id,...p);
+const blocoDiario=524288;
+const formatosDiario={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',pdf:'application/pdf',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',eml:'message/rfc822',msg:'application/vnd.ms-outlook',txt:'text/plain'};
+async function hashDiario(bytes){
+ const h=await crypto.subtle.digest('SHA-256',bytes);
+ return Array.from(new Uint8Array(h),x=>x.toString(16).padStart(2,'0')).join('');
+}
+function base64Diario(bytes){
+ let raw='';
+ for(let i=0;i<bytes.length;i+=16384)raw+=String.fromCharCode(...bytes.subarray(i,i+16384));
+ return btoa(raw);
+}
+function formatoDiario(ext,buf){
+ const marca=(x,i=0)=>x.every((b,j)=>b===buf[i+j]);
+ if(!Object.prototype.hasOwnProperty.call(formatosDiario,ext))return false;
+ switch(ext){
+  case 'pdf':return marca([37,80,68,70,45]);
+  case 'jpeg':case 'jpg':return marca([255,216,255]);
+  case 'png':return marca([137,80,78,71,13,10,26,10]);
+  case 'webp':return marca([82,73,70,70])&&marca([87,69,66,80],8);
+  case 'msg':return marca([208,207,17,224,161,177,26,225]);
+  case 'docx':case 'xlsx':return marca([80,75,3,4]);
+  case 'eml':return /^(from|to|date|received|return-path|subject|message-id|mime-version):/im.test(String.fromCharCode(...buf.subarray(0,16384)));
+  case 'txt':return !buf.includes(0);
+  default:return false;
+ }
+}
+async function prepararDiario(arquivos){
+ validarDiario(arquivos.length<=3,'Inclua no máximo três anexos por anotação.');
+ const blocos=[],metas=[];
+ for(const f of arquivos){
+  const ext=String(f.name).split('.').pop().toLowerCase();
+  validarDiario(f.size&&blocos.length+Math.ceil(f.size/blocoDiario)<=6,'Limite de seis blocos de 512 KB por anotação. Reduza os arquivos ou envie em outra anotação.');
+  const buf=await new Promise((resolve,reject)=>{
+   const leitor=new FileReader();
+   leitor.onload=()=>resolve(new Uint8Array(leitor.result));leitor.onerror=()=>reject(erroValidacaoKit('Falha ao ler o arquivo selecionado.'));
+   leitor.readAsArrayBuffer(f);
+  });
+  validarDiario(formatoDiario(ext,buf),'Confira o formato e o conteúdo do anexo.');
+  const nome=String(f.name).replace(/[^\wÀ-ÿ .()-]/g,'_').slice(-92);
+  metas.push({nome,ext,tamanho:buf.length,inicio:blocos.length,partes:Math.ceil(buf.length/blocoDiario),hash:await hashDiario(buf)});
+  for(let i=0;i<buf.length;i+=blocoDiario)blocos.push(base64Diario(buf.subarray(i,i+blocoDiario)));
+ }
+ return {metas,blocos};
+}
+async function registrarDiario(form,base,versao,arquivos=[]){
+ const s=autorDiario(),id=base?.id||versao;
+ validarDiario(idDiario(id)&&idDiario(versao)&&(!base||base.obra===s.obra),'Abra o registro da obra atual.');
+ validarDiario(niveisDiario.includes(form.prioridade)&&estadosDiario.includes(form.situacao),'Selecione a prioridade e a situação.');
+ const texto=campoDiario(form.texto,4000,3),autor=String(s.nome||s.uid).slice(0,80);
+ let dados;
+ if(!base){
+  validarDiario(tiposDiario.includes(form.tipo),'Informe o tipo do registro.');
+  const vinculos={};
+  for(const campo of ['fornecedor','material','pedido','nf'])vinculos[campo]=campoDiario(form[campo],150);
+  dados={id,obra:s.obra,protocolo:'DO-'+id.toUpperCase(),titulo:campoDiario(form.titulo,140,3),tipo:form.tipo,categoria:campoDiario(form.categoria,60,2),vinculos,uid:s.uid,autor};
+ }
+ const {metas,blocos}=await prepararDiario(arquivos);
+ checarSessao(s);
+ return runTransaction(db,async tx=>{
+  const principal=refDiario(s,id),evento=refDiario(s,id,'historico',versao);
+  const [lido,registrado]=await Promise.all([tx.get(principal),tx.get(evento)]);
+  checarSessao(s);
+  if(registrado.exists()){
+   validarDiario(registrado.data().uid===s.uid&&registrado.data().texto===texto,'Esta operação já foi registrada. Atualize o Diário.');
+   return id;
+  }
+  const atual=lido.data();
+  validarDiario(base?atual?.versao===base.versao:!lido.exists(),'Este registro mudou. Reabra o histórico antes de acrescentar uma anotação.');
+  const quando=serverTimestamp(),prioridade=form.prioridade,situacao=form.situacao;
+  const resumo={...(atual||dados),versao,prioridade,situacao,atualizado:quando,sequencia:(atual?.sequencia||0)+1};
+  if(!atual)resumo.criado=quando;
+  const anotacao={id,versao,anterior:atual?.versao||'',sequencia:resumo.sequencia,quando,uid:s.uid,autor,texto,prioridade,situacao,anexos:metas,partes:blocos.length};
+  tx.set(principal,resumo);tx.set(evento,anotacao);
+  tx.set(doc(db,'obras',s.obra,'indicadoresDiario',id),{tipo:resumo.tipo,prioridade,situacao,versao});
+  blocos.forEach((conteudo,i)=>tx.set(refDiario(s,id,'historico',versao,'partes',String(i)),{indice:i,conteudo}));
+  return id;
+ });
+}
+async function lerDiario(id){
+ const s=autorDiario();
+ if(id)validarDiario(idDiario(id),'Protocolo inválido.');
+ const lista=await getDocsFromServer(collection(db,'obras',s.obra,'diario',...(id?[id,'historico']:[])));
+ checarSessao(s);
+ return lista.docs.map(r=>r.data()).sort(id?(a,b)=>a.sequencia-b.sequencia:(a,b)=>b.atualizado.toMillis()-a.atualizado.toMillis());
+}
+async function baixarDiario(id,versao,m){
+ const s=autorDiario();
+ validarDiario(idDiario(id)&&idDiario(versao)&&Number.isInteger(m.inicio)&&Number.isInteger(m.partes)&&m.inicio>=0&&m.partes>0&&m.inicio+m.partes<=6&&m.tamanho>0&&m.tamanho<=3145728,'Anexo indisponível.');
+ const partes=await Promise.all(Array.from({length:m.partes},(_,i)=>getDocFromServer(refDiario(s,id,'historico',versao,'partes',String(m.inicio+i)))));
+ const bytes=new Uint8Array(m.tamanho);
+ let n=0;
+ for(const p of partes){
+  const b=atob(p.data().conteudo);
+  validarDiario(b.length<=blocoDiario&&n+b.length<=m.tamanho,'Anexo incompleto.');
+  for(let j=0;j<b.length;j++)bytes[n++]=b.charCodeAt(j);
+ }
+ validarDiario(n===m.tamanho&&formatoDiario(m.ext,bytes)&&await hashDiario(bytes)===m.hash,'O arquivo não confere com o registro original.');
+ checarSessao(s);
+ const nome='Diario-'+id.slice(0,8)+'-'+m.hash.slice(0,10)+'.'+m.ext;
+ const tipo=formatosDiario[m.ext];
+ return {nome,tipo,blob:new Blob([bytes],{type:tipo}),base64:()=>base64Diario(bytes)};
+}
+export const diarioObra={tipos:tiposDiario,prioridades:niveisDiario,situacoes:estadosDiario,registrar:registrarDiario,ler:lerDiario,anexo:baixarDiario,chave:novaChave};
+
 
