@@ -1,0 +1,87 @@
+function equipeDiario43(o){
+  return ativa43(o) && (geral43() || adm43(o) || cargo43(o)=='almoxarife');
+}
+function raizDiario43(o,id){return /databases/$(database)/documents/obras/$(o)/diario/$(id);}
+function eventoDiario43(o,id,v){return /databases/$(database)/documents/obras/$(o)/diario/$(id)/historico/$(v);}
+function resumo43(r) {
+  return {'tipo':r.tipo,'prioridade':r.prioridade,'situacao':r.situacao,'versao':r.versao};
+}
+match /obras/{o}/indicadoresDiario/{id}{
+  allow read: if ativa43(o) && (supervisor43(o) || geral43() || adm43(o));
+  allow create,update: if equipeDiario43(o)
+    && getAfter(raizDiario43(o,id)).data.atualizado==request.time
+    && resumo43(getAfter(raizDiario43(o,id)).data)==request.resource.data;
+}
+match /obras/{o}/diario/{id}{
+  function campos(x){
+    let a=x.vinculos;
+    return id.matches('[a-f0-9]{32}') && x.id==id && x.obra==o && x.protocolo=='DO-'+id.upper()
+      && x.keys().hasOnly(['id','obra','protocolo','titulo','tipo','categoria','vinculos','uid','autor','versao','prioridade','situacao','criado','atualizado','sequencia'])
+      && x.tipo in ['Informativo','Preventivo','Ocorrência','Pendência']
+      && texto43(x.titulo,140) && texto43(x.categoria,60)
+      && x.uid==request.auth.uid && x.autor==conta43().get('nome','Usuário') && x.criado==request.time
+      && a.keys().hasOnly(['material','fornecedor','pedido','nf'])
+      && a.material is string && a.material.size()<=150 && a.fornecedor is string && a.fornecedor.size()<=150
+      && a.pedido is string && a.pedido.size()<=150 && a.nf is string && a.nf.size()<=150;
+  }
+  function atualizado(x){
+    let h=getAfter(eventoDiario43(o,id,x.versao)).data;
+    let i=getAfter(/databases/$(database)/documents/obras/$(o)/indicadoresDiario/$(id)).data;
+    return x.versao.matches('[a-f0-9]{32}') && x.atualizado==request.time && i==resumo43(x)
+     && x.situacao in ['Aberto','Em andamento','Resolvido'] && x.prioridade in ['Normal','Alta','Urgente']
+     && h.quando==request.time && h.sequencia==x.sequencia && h.uid==request.auth.uid
+     && h.anterior==(resource==null?'':resource.data.versao)
+     && h.situacao==x.situacao && h.prioridade==x.prioridade;
+  }
+  allow read: if equipeDiario43(o);
+  allow create: if equipeDiario43(o) && campos(request.resource.data)
+    && request.resource.data.versao==id && request.resource.data.sequencia==1 && atualizado(request.resource.data);
+  allow update: if equipeDiario43(o) && request.resource.data.diff(resource.data).affectedKeys()
+      .hasOnly(['situacao','prioridade','atualizado','sequencia','versao'])
+    && request.resource.data.sequencia==resource.data.sequencia+1 && atualizado(request.resource.data);
+  match /historico/{v}{
+    function anexo(m){
+      return m.keys().hasOnly(['nome','ext','tamanho','inicio','partes','hash'])
+        && texto43(m.nome,92) && m.ext in ['jpg','jpeg','png','webp','pdf','docx','xlsx','eml','msg','txt']
+        && m.tamanho is int && m.tamanho>0 && m.tamanho<=3145728 && m.hash.matches('[0-9a-f]{64}')
+        && m.partes is int && m.partes>0 && m.partes<=6 && m.inicio is int
+        && (m.partes-1)*524288<m.tamanho && m.partes*524288>=m.tamanho;
+    }
+    function arquivos(x){
+      let a=x.anexos;
+      let n=a.size();
+      return a is list && n<=3 && x.partes is int && x.partes>=0 && x.partes<=6
+        && (n==0 || (anexo(a[0]) && a[0].inicio==0))
+        && (n<2 || (anexo(a[1]) && a[1].inicio==a[0].partes))
+        && (n<3 || (anexo(a[2]) && a[2].inicio==a[1].inicio+a[1].partes))
+        && x.partes==(n==0?0:a[n-1].inicio+a[n-1].partes);
+    }
+    function existeParte(i){
+      return existsAfter(/databases/$(database)/documents/obras/$(o)/diario/$(id)/historico/$(v)/partes/$(i));
+    }
+    function integra(n){
+      return (n<1 || existeParte('0')) && (n<2 || existeParte('1'))
+        && (n<3 || existeParte('2')) && (n<4 || existeParte('3'))
+        && (n<5 || existeParte('4')) && (n<6 || existeParte('5'));
+    }
+    function anotacao(x){
+      let doc=getAfter(raizDiario43(o,id)).data;
+      return autor43(x) && x.id==id && x.versao==v && doc.versao==v && doc.atualizado==request.time
+        && x.keys().hasOnly(['id','versao','anterior','sequencia','quando','uid','autor','texto','prioridade','situacao','anexos','partes'])
+        && texto43(x.texto,4000) && x.texto.size()>=3 && arquivos(x) && integra(x.partes);
+    }
+    allow read: if equipeDiario43(o);
+    allow create: if equipeDiario43(o) && anotacao(request.resource.data);
+    match /partes/{indice}{
+      function parte(d){
+        let h=getAfter(eventoDiario43(o,id,v)).data;
+        return d.keys().hasOnly(['indice','conteudo']) && d.indice is int && d.indice>=0 && d.indice<h.partes
+          && indice==string(d.indice) && h.uid==request.auth.uid && h.quando==request.time
+          && d.conteudo is string && d.conteudo.size()>0 && d.conteudo.size()<=699052;
+      }
+      allow get: if equipeDiario43(o);
+      allow create: if equipeDiario43(o) && parte(request.resource.data);
+    }
+  }
+}
+

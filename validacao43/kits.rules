@@ -1,0 +1,111 @@
+// Inserir no escopo de documentos. As permissões dos comprovantes antigos
+// precisam ser substituídas, nunca somadas a estas regras.
+function conta43() {
+  return get(/databases/$(database)/documents/acessos/$(request.auth.uid)).data;
+}
+function ativa43(o) {
+  return request.auth != null && request.auth.token.email_verified == true
+    && request.auth.token.auth_time * 1000 > request.time.toMillis()-43200000
+    && conta43().ativo == true && conta43().email == request.auth.token.email
+    && get(/databases/$(database)/documents/obras/$(o)).data.ativo == true;
+}
+function geral43(){return conta43().get('geral',false)==true;}
+function cargo43(o){return conta43().get('obras',{}).get(o,'');}
+function supervisor43(o) {
+  return !geral43() && cargo43(o)=='supervisor' && conta43().obras.values().hasOnly(['supervisor'])
+    && !conta43().get('controladoria',false);
+}
+function adm43(o){return !geral43() && cargo43(o)=='admin' && !conta43().obras.values().hasAny(['supervisor']);}
+function operador43(o){
+  return ativa43(o) && (geral43() || adm43(o) || cargo43(o)=='almoxarife' || supervisor43(o));
+}
+function texto43(t,n){return t is string && t.size()>0 && t.size()<=n;}
+function autor43(x){
+  return x.uid==request.auth.uid && x.quando==request.time && texto43(x.autor,120)
+    && x.autor==conta43().get('nome','Usuário');
+}
+function comprovante43(o,id) {
+  let c='baixa_kit_'+id;
+  return o=='vila-emma' ? /databases/$(database)/documents/controle/$(c)
+    : /databases/$(database)/documents/obras/$(o)/controle/$(c);
+}
+function destino43(o,k){return /databases/$(database)/documents/obras/$(o)/kitLocais/$(k);}
+// Manter a validação de estoque existente. Acrescentar movimentoKit43 à escrita de movimentacoes.
+function estoque43(o,c){
+  return o=='vila-emma' ? /databases/$(database)/documents/controle/$(c)
+    : /databases/$(database)/documents/obras/$(o)/controle/$(c);
+}
+function movimentoKit43(o){
+  let lista=request.resource.data.get('movimentacoes',[]);
+  let antes=(resource==null?[]:resource.data.get('movimentacoes',[]));
+  return lista.size()==0 || lista[0].get('origem','')!='baixa_kit'
+    || (antes.size()>0 && (lista[0]==antes[0] || (lista.size()<antes.size() && lista[0] in antes)))
+    || (!exists(comprovante43(o,lista[0].idBaixaKit))
+      && getAfter(comprovante43(o,lista[0].idBaixaKit)).data.criadoPor==request.auth.uid);
+}
+function baixaGravada43(o,r,x){
+  let m=getAfter(estoque43(o,'movimentacoes')).data;
+  let a=getAfter(estoque43(o,'materiais')).data;
+  let l=m.movimentacoes[0];
+  return a.updatedAt==m.materiaisUpdatedAt && a.materiais==m.materiais
+    && l.origem=='baixa_kit' && l.idBaixaKit==r.id && l.lancadoPor==request.auth.uid
+    && l.kitId==x.kitId && l.quantidadeKits==r.quantidadeKits && l.torre==x.torre && l.pavimento==x.pavimento;
+}
+
+function validarRecibo43(o,c,r) {
+  let x=getAfter(destino43(o,r.localKit)).data;
+  return operador43(o) && c=='baixa_kit_'+r.id && r.id.matches('[a-zA-Z0-9_-]{1,80}')
+    && r.keys().hasOnly(['id','kitId','kitNome','quantidadeKits','responsavel','data','dataHora','fingerprint','itens','criadoPor','localKit','anterior','motivo'])
+    && r.criadoPor==request.auth.uid && r.quantidadeKits is int && r.quantidadeKits>0
+    && r.itens is list && r.itens.size()>0 && r.fingerprint is string && r.data is string
+    && x.versao==r.id && x.quando==request.time && x.uid==r.criadoPor && x.situacao=='utilizado'
+    && x.anterior==r.anterior && x.kitId==r.kitId && x.ultima.kitNome==r.kitNome
+    && x.ultima.quantidade==r.quantidadeKits && x.ultima.responsavel==r.responsavel
+    && x.ultima.motivo==r.motivo && x.ultima.dataHora==r.dataHora && baixaGravada43(o,r,x);
+}
+match /obras/{o}/kitLocais/{k} {
+  function base(x){
+    return autor43(x) && x.versao.matches('[a-zA-Z0-9_-]{1,80}')
+      && x.chave==k && k==x.kitId+'~'+x.torre+'~'+x.pavimento
+      && x.kitId.matches('[a-zA-Z0-9_-]{1,80}')
+      && x.torre.matches('-?[A-Z0-9]{1,22}') && x.pavimento.matches('-?[A-Z0-9]{1,22}')
+      && !x.torre.matches('-?0[0-9].*') && !x.pavimento.matches('-?0[0-9].*')
+      && !(x.pavimento in ['TERREO','T','-0'])
+      && x.anterior==(resource==null?'':resource.data.versao)
+      && getAfter(/databases/$(database)/documents/obras/$(o)/kitLocais/$(k)/historico/$(x.versao)).data==x;
+  }
+  function baixa(x){
+    let u=x.ultima;
+    let p=comprovante43(o,x.versao);
+    return x.situacao=='utilizado'
+      && x.keys().hasOnly(['kitId','chave','torre','pavimento','versao','anterior','situacao','ultima','uid','autor','quando'])
+      && u.keys().hasOnly(['id','kitNome','quantidade','responsavel','motivo','dataHora','nome'])
+      && u.id==x.versao && u.nome==x.autor && texto43(u.kitNome,180) && texto43(u.responsavel,180)
+      && texto43(u.motivo,500) && u.dataHora is string && !exists(p) && getAfter(p).data.localKit==k
+      && (resource==null || (resource.data.situacao=='aprovado' && resource.data.solicitacao.uid==request.auth.uid
+        && resource.data.solicitacao.quantidade==u.quantidade));
+  }
+  function pedido(x){
+    let a=resource.data;
+    let q=x.solicitacao;
+    return x.keys().hasOnly(['kitId','chave','torre','pavimento','versao','anterior','situacao','ultima','uid','autor','quando','solicitacao','parecer'])
+      && x.ultima==a.ultima && (
+      (x.situacao=='pendente' && a.situacao in ['utilizado','recusado']
+        && !('parecer' in x) && q.keys().hasOnly(['uid','nome','quantidade','motivo'])
+        && q.uid==request.auth.uid && q.nome==x.autor && q.quantidade is int && q.quantidade>0
+        && texto43(q.motivo,500) && q.motivo.matches('.*[^\\s].*[^\\s].*[^\\s].*[^\\s].*[^\\s].*'))
+      || (adm43(o) && x.situacao in ['aprovado','recusado'] && a.situacao=='pendente'
+        && q==a.solicitacao && x.parecer is string && x.parecer.size()<=300));
+  }
+  allow get: if operador43(o);
+  allow list: if ativa43(o) && adm43(o) && resource.data.situacao=='pendente';
+  allow create: if operador43(o) && base(request.resource.data) && baixa(request.resource.data);
+  allow update: if operador43(o) && base(request.resource.data) &&
+    (request.resource.data.situacao=='utilizado'?baixa(request.resource.data):pedido(request.resource.data));
+  match /historico/{id} {
+    allow read: if ativa43(o) && (adm43(o)||geral43());
+    allow create: if operador43(o) && request.resource.data.versao==id && request.resource.data.quando==request.time
+      && getAfter(destino43(o,k)).data==request.resource.data;
+  }
+}
+
