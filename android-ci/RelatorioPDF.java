@@ -43,6 +43,26 @@ public class RelatorioPDF extends Plugin {
         startActivityForResult(call, intent, "gravar");
     }
 
+    @PluginMethod
+    public void anexo(PluginCall call) {
+        String nome = call.getString("nome", "");
+        String texto = call.getString("base64", "");
+        if (!nome.matches("Diario-[0-9a-f]{8}-[0-9a-f]{10}\\.(pdf|docx|xlsx|eml|msg|txt)") ||
+                texto.isEmpty() || texto.length() > 4194304) {
+            call.reject("Anexo inválido.");
+            return;
+        }
+        String tipo = "application/octet-stream";
+        if (nome.endsWith(".pdf")) tipo = "application/pdf";
+        if (nome.endsWith(".txt")) tipo = "text/plain";
+        if (nome.endsWith(".eml")) tipo = "message/rfc822";
+        if (nome.endsWith(".docx")) tipo = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+        if (nome.endsWith(".xlsx")) tipo = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+        Intent destino = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE).setType(tipo).putExtra(Intent.EXTRA_TITLE, nome);
+        startActivityForResult(call, destino, "gravar");
+    }
+
     @ActivityCallback
     private void gravar(PluginCall call, ActivityResult result) {
         if (call == null) return;
@@ -63,7 +83,7 @@ public class RelatorioPDF extends Plugin {
             }
             call.resolve();
         } catch (Exception e) {
-            call.reject("Não foi possível salvar o relatório.");
+            call.reject("Não foi possível salvar o arquivo.");
         }
     }
 }

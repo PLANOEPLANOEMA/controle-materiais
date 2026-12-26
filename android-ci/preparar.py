@@ -22,7 +22,7 @@ def montar():
   if deps['node_modules/@capacitor/'+m]['version']!='7.6.1': raise ValueError('Confira a versão do Capacitor.')
  for f in ['package.json','package-lock.json']: shutil.copyfile(origem/f,destino/f)
  for f in ['index.html','logo.png','manifest.json']: shutil.copyfile(origem/f,web/f)
- for f in ('qr-lib.js etiquetas.js etiquetas.css lotes.js validade.js aditivos.css aditivos.js acesso.js campo.js entrada.js eventos.js firebase-controle-usuarios.js gestao.js mobile.js operacao.js relatorio.js consulta.js planilha.js painel.js campo.css painel.css mobile.css icone-192.png icone-512.png').split():
+ for f in ('obra43.js obra43.css qr-lib.js etiquetas.js etiquetas.css lotes.js validade.js aditivos.css aditivos.js acesso.js campo.js entrada.js eventos.js firebase-controle-usuarios.js gestao.js mobile.js operacao.js relatorio.js consulta.js planilha.js painel.js campo.css painel.css mobile.css icone-192.png icone-512.png').split():
   shutil.copyfile(origem/pasta/f,web/pasta/f)
  # Extrair somente os parâmetros públicos usados pelo SDK Web. Não executar o módulo legado.
  fb=ler(origem/'firebase-controle-usuarios.js')
@@ -131,8 +131,8 @@ def montar():
 def android():
  app=destino/'android/app'
  gradle=app/'build.gradle'
- s=mudar(ler(gradle),'versionCode 1','versionCode 42')
- s=mudar(s,'versionName "1.0"','versionName "1.0.42"')
+ s=mudar(ler(gradle),'versionCode 1','versionCode 43')
+ s=mudar(s,'versionName "1.0"','versionName "1.0.43"')
  assert app_id in s
  gravar(gradle,s)
  main=app/'src/main'

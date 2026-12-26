@@ -285,6 +285,19 @@ async function supervisao(u,ids,viva){
          if(!o?.ativo)continue;
          const rec=(await ler('obras',id,'painel','resumo')).data();
          const obra={id,nome:o.nome,codigo:codigoObra(id,o.codigo),ativo:true};
+         // O resumo não dá ao supervisor acesso ao texto nem aos arquivos.
+         try{
+           const diario=await getDocsFromServer(collection(db,'obras',id,'indicadoresDiario'));
+           const cont={abertos:0,urgentes:0,pendencias:0,concluidos:0};
+           for(const item of diario.docs){
+             const d=item.data();
+             if(d.situacao==='Resolvido'){cont.concluidos++;continue}
+             cont.abertos++;
+             if(d.tipo==='Pendência')cont.pendencias++;
+             if(d.prioridade==='Urgente')cont.urgentes++;
+           }
+           obra.diario=cont;
+         }catch{obra.diario=null}
          if(rec?.versao!==1||!rec.resumo||!rec.quando?.toMillis?.()){
            obras.push({...obra,pendenteResumo:true});continue;
          }
