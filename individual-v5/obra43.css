@@ -1,4 +1,4 @@
-#pp-kits-pedidos[hidden],#pp-diario[hidden]{display:none!important}
+#pp-kits-pedidos[hidden],#menu-diario[hidden]{display:none!important}
 dialog.pp-obra{color:#193952;background:#f8fafc;width:94vw;max-width:740px;max-height:90vh;max-height:90dvh;box-sizing:border-box;border:0;border-radius:18px;margin:auto;padding:0;overflow:auto;overflow-wrap:anywhere;text-align:left;box-shadow:0 16px 80px #072e5740;font:normal 15px/1.45 system-ui,sans-serif}
 dialog.pp-obra::backdrop{background:#092748a6}
 .pp-obra .pp-top,.pp-obra .pp-faixa,.pp-obra .pp-acoes{display:flex;align-items:center;flex-wrap:wrap;gap:10px;justify-content:space-between;margin:10px 0}
@@ -39,22 +39,64 @@ dialog.pp-obra::backdrop{background:#092748a6}
 @media(max-width:520px){.pp-obra .pp-top,.pp-obra .pp-conteudo{padding:12px}.pp-obra .pp-d-grid{grid-template-columns:minmax(0,1fr)}.pp-obra .pp-acoes button{flex:1 1 auto}.pp-obra .pp-top h2{font-size:17px}.pp-obra .pp-box{padding:12px}}
 
 /* Entregas: mesmo tamanho e alinhamento para as duas ações. */
-.delivery-record-actions button.btn,
-.delivery-record-actions button.delete-btn {
+:is(.delivery-record-actions,.equipment-record-actions) button.btn,
+:is(.delivery-record-actions,.equipment-record-actions) button.delete-btn {
   box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center;
   min-height:44px; padding:.6rem 1rem; border-radius:10px; gap:.45rem;
   line-height:1.2;
 }
-.delivery-record-actions button.delete-btn {
+:is(.delivery-record-actions,.equipment-record-actions) button.delete-btn {
   appearance:none; background:#fff1f2; color:#ac1a32; border:1px solid #f4b6c1;
   font-family:inherit; font-size:.92rem; font-weight:600; cursor:pointer;
   transition:background-color .15s,color .15s,border-color .15s;
 }
-.delivery-record-actions button.delete-btn::before {
+:is(.delivery-record-actions,.equipment-record-actions) button.delete-btn::before {
   content:""; width:17px; height:18px; flex:none;
   background: center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ac1a32' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6h18M9 6V3h6v3M5 6l1 13q0 2 2 2h8q2 0 2-2l1-13M10 10v7m4-7v7'/%3E%3C/svg%3E");
 }
-@media (hover:hover){.delivery-record-actions button.delete-btn:hover{background:#ffe1e5;border-color:#db7a8c}}
-.delivery-record-actions button.delete-btn:active{background:#ffcfd6}
-.delivery-record-actions button.delete-btn:focus-visible{outline:3px solid #ac1a32;outline-offset:3px}
-@media(max-width:520px){.delivery-record-actions button{flex:1 1 104px}}
+@media (hover:hover){:is(.delivery-record-actions,.equipment-record-actions) button.delete-btn:hover{background:#ffe1e5;border-color:#db7a8c}}
+:is(.delivery-record-actions,.equipment-record-actions) button.delete-btn:active{background:#ffcfd6}
+:is(.delivery-record-actions,.equipment-record-actions) button.delete-btn:focus-visible{outline:3px solid #ac1a32;outline-offset:3px}
+@media(max-width:520px){:is(.delivery-record-actions,.equipment-record-actions) button{flex:1 1 104px}}
+
+#diario-obra .pp-obra{color:#193952;overflow-wrap:anywhere;font:normal 15px/1.45 system-ui,sans-serif}
+#diario-obra .pp-conteudo{padding:0}
+#diario-obra .pp-d-itens{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr))}
+#diario-obra .pp-d-itens .pp-box{margin:0}
+#diario-obra .pp-msg{position:static;border-radius:10px}
+#diario-obra .pp-d-grid>*{min-width:0}
+#diario-obra .diario-cab{border-bottom:1px solid #dce6f1;padding-bottom:14px}
+#diario-obra .diario-cab small{font-weight:700;color:#39668d}
+#diario-obra .diario-cab h2{font-size:clamp(21px,3vw,26px);margin:0}
+.diario-acoes,.diario-rodape{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 0}
+#diario-obra .diario-acoes .btn{margin:0}
+.diario-resumo{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:18px}
+#diario-obra .diario-resumo button{display:grid;text-align:left;gap:4px;background:#f5f8fc;color:#264767;padding:14px;border:1px solid #dce6f1;border-radius:13px;font-size:14px;font-weight:600}
+.diario-resumo button span:before{display:inline-block;content:'';background:#54789c;border-radius:50%;width:8px;height:8px;margin-right:7px}
+.diario-resumo button:nth-child(2) span:before{background:#cd563a}
+.diario-resumo button:nth-child(3) span:before{background:#d89218}
+.diario-resumo button:nth-child(4) span:before{background:#148769}
+.diario-resumo strong{font-size:26px;line-height:1.2}
+#diario-obra .diario-resumo button[aria-pressed=true]{background:#123e6c;color:#fff;border-color:#123e6c}
+#diario-obra .diario-resumo button[aria-pressed=true] span:before{background:#fff}
+#diario-obra .pp-d-filtros{background:#f6f9fc;border:1px solid #dce6f1;padding:12px 16px 6px;border-radius:13px}
+#diario-obra .pp-d-filtros>label{margin:0}
+#diario-obra [role=status]{font-size:13px;color:#456280;margin:16px 0}
+.diario-titulo,.diario-vazio strong{display:block;font-size:18px;color:#143b64;margin:6px 0}
+.diario-rodape{border-top:1px solid #e3eaf1;padding-bottom:0;margin-top:12px;font-size:13px;color:#49647c}
+.diario-rodape b{color:#135c98}
+.diario-vazio{text-align:center;grid-column:1/-1;padding:28px 16px;border:1px dashed #c0cfdd;border-radius:14px}
+.diario-vazio p{max-width:510px;margin:6px auto;color:#49647c}
+#diario-obra .pp-d-form{max-width:820px}
+#diario-obra .pp-d-form h3{margin-top:18px}
+#diario-obra .pp-d-form details{border-block:1px solid #dce6f1}
+#diario-obra .pp-d-nota{background:#f6f9fc}
+#diario-obra .pp-d-nota .pp-link{display:block;text-align:left}
+#diario-obra :focus-visible{outline:3px solid #3e8ed3;outline-offset:2px}
+@media(max-width:680px){
+ .diario-resumo,#diario-obra .pp-d-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ #diario-obra .pp-d-grid{grid-template-columns:minmax(0,1fr)}
+ #diario-obra .diario-resumo button{font-size:13px;padding:10px}
+ #diario-obra .diario-acoes{gap:6px}
+ #diario-obra .diario-acoes .btn{padding:10px}
+}

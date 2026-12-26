@@ -136,16 +136,21 @@ function ativar(s){
  const pode=['admin','almoxarife'].includes(s.role),adm=pode&&s.role==='admin'&&!s.geral&&!s.supervisao;
  el('pp-kits-pedidos').hidden=!adm;
  el('pp-kits-pedidos').onclick=adm?painel:null;
- const diario=pode&&!s.supervisao;
- el('pp-diario').hidden=!diario;
- el('pp-diario').onclick=diario?abrirDiario:null;
+ document.querySelectorAll('button[data-section="diario-obra"]').forEach(btn=>{
+  btn.onclick=()=>{
+   if(!podeDiario())return;
+   window.app.showSection('diario-obra',el('pp-diario'));
+   window.closeMobileMenu();
+   window.scrollTo(0,0);
+  };
+ });
  for(const t of ['Selecionado','Torre','Piso','Quantidade']){
   const campo=el('baixaKit'+t);if(campo.dataset.vigilante)continue;campo.dataset.vigilante='1';campo.addEventListener(t==='Selecionado'?'change':'input',()=>{
    limpar();tempo=setTimeout(verificar,270);
   });
  }
 }
-window.ObraCampo={ativar,iniciar,verificar,conferir};
+window.ObraCampo={podeDiario,abrirDiario,ativar,iniciar,verificar,conferir};
 
 
 
@@ -165,10 +170,36 @@ async function fotoDiario(arquivo){
   return new File([blob],'Foto.jpg',{type:'image/jpeg'});
  }finally{URL.revokeObjectURL(url)}
 }
-function abrirDiario(){
+function podeDiario(){
  const s=pessoa();
- if(!s||s.supervisao||!['admin','almoxarife'].includes(s.role))return;
- const {d,corpo,msg,ativo,tratar}=janela('Diário de Ocorrências da Obra',s);
+ return !!s && !s.supervisao && ['admin','almoxarife'].includes(s.role);
+}
+function abrirDiario(){
+ if(!podeDiario())return;
+ const s=pessoa(),area=el('diario-obra');
+ if(area.firstElementChild)return;
+ const d=document.createElement('div');
+ d.className='card pp-obra';
+ d.innerHTML='<div class="diario-cab"><div><small>'+esc(s.obraNome||s.obra)+'</small><h2>Diário de Ocorrências</h2></div></div><p class="pp-msg" role="alert"></p><div class="pp-conteudo"></div>';
+ area.append(d);
+ const corpo=d.querySelector('.pp-conteudo'),msg=d.querySelector('.pp-msg');
+ const ativo=()=>d.isConnected && area.classList.contains('active') && s===pessoa() && podeDiario() && document.body.classList.contains('autorizado');
+ const obs=new MutationObserver(()=>{if(!ativo()){obs.disconnect();d.remove()}});
+ obs.observe(document.body,{attributes:true,attributeFilter:['class','hidden']});
+ obs.observe(area,{childList:true});
+ async function tratar(tarefa){
+  if(!ativo()||d.hasAttribute('aria-busy'))return;
+  d.setAttribute('aria-busy','true');msg.textContent='';
+  try{await tarefa()}catch(e){if(ativo()){
+    msg.textContent=falha(e);
+    if(corpo.textContent==='Consultando o Diário…'){
+     corpo.innerHTML='<button class="pp-link" type="button">Tentar novamente</button>';
+     corpo.firstChild.onclick=()=>tratar(listar);
+    }
+    msg.scrollIntoView({block:'center'});
+   }}
+  finally{d.removeAttribute('aria-busy')}
+ }
  const db=fb().diarioObra;
  const filtros={busca:'',tipo:'',categoria:'',situacao:'',prioridade:'',de:'',ate:''};
  const opcoes=(lista,v)=>lista.map(t=>`<option ${t===v?'selected':''}>${esc(t)}</option>`).join('');
@@ -180,17 +211,19 @@ function abrirDiario(){
  const volta=()=>'<button class="pp-link" type="button" data-voltar>← Registros</button>';
  function irLista(){corpo.querySelector('[data-voltar]').onclick=()=>tratar(listar)}
  async function listar(){
-  corpo.textContent='Consultando o Diário…';d.scrollTop=0;
+  corpo.textContent='Consultando o Diário…';window.scrollTo(0,0);
   const itens=await db.ler();if(!ativo())return;
   const categorias=[...new Set(itens.map(r=>r.categoria))].sort();
-  corpo.innerHTML=`<div class="pp-faixa"><button class="btn btn-primary" type="button" data-novo>+ Novo registro</button><button class="pp-link" type="button" data-atualizar>Atualizar</button></div>
+  const resumo=['',...db.situacoes].map((v,i)=>`<button type="button" data-estado="${esc(v)}" aria-pressed="false"><span>${['Todos','Abertos','Em andamento','Resolvidos'][i]}</span><strong>${v?itens.filter(r=>r.situacao===v).length:itens.length}</strong></button>`).join('');
+  corpo.innerHTML=`<div class="diario-acoes"><button class="btn btn-primary" type="button" data-novo>＋ Novo registro</button><button class="pp-link" type="button" data-atualizar>↻ Atualizar</button></div>
+  <div class="diario-resumo" role="group" aria-label="Filtrar por situação">${resumo}</div>
   <form class="pp-d-filtros">
-   <label>Pesquisar<input type="search" name="busca" value="${esc(filtros.busca)}" placeholder="Protocolo, título, autor, fornecedor ou NF"></label>
-   <details><summary>Filtros do diário</summary>
+   <label>Buscar no diário<input type="search" name="busca" value="${esc(filtros.busca)}" placeholder="Título, fornecedor ou NF"></label>
+   <details><summary>Mais filtros</summary>
    <div class="pp-d-grid">${select('tipo','Tipo',db.tipos,filtros.tipo,true)}${select('categoria','Categoria',categorias,filtros.categoria,true)}
    ${select('prioridade','Prioridade',db.prioridades,filtros.prioridade,true)}${select('situacao','Situação',db.situacoes,filtros.situacao,true)}
    <label>Aberto a partir de<input type="date" name="de" value="${esc(filtros.de)}"></label>
-   <label>Até<input type="date" name="ate" value="${esc(filtros.ate)}"></label></div><button class="pp-link" type="button" data-limpar>Limpar filtros</button></details>
+   <label>Até<input type="date" name="ate" value="${esc(filtros.ate)}"></label></div></details><button class="pp-link" type="button" data-limpar hidden>Limpar filtros</button>
   </form><p role="status"></p><div class="pp-d-itens"></div>`;
   const form=corpo.querySelector('form'),lista=corpo.querySelector('.pp-d-itens');
   let limite=25;
@@ -203,13 +236,24 @@ function abrirDiario(){
      ['tipo','categoria','prioridade','situacao'].every(k=>!filtros[k]||filtros[k]===r[k])&&
      semAcento([r.protocolo,r.titulo,r.autor,r.tipo,r.categoria,...Object.values(r.vinculos)].join(' ')).includes(t);
    });
-   corpo.querySelector('[role=status]').textContent=res.length?res.length+' registro(s) · Atualizados recentemente primeiro':itens.length?'Nenhum registro com esses filtros.':'Nenhum registro nesta obra.';
-   lista.innerHTML=res.slice(0,limite).map((r,i)=>`<button class="pp-box" type="button" data-linha="${i}">${titulo(r)}<small>${esc(r.autor)} · ${esc(hora(r.criado))} · ${esc(r.sequencia)} anotação(ões)</small></button>`).join('');
+   corpo.querySelectorAll('[data-estado]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.estado===filtros.situacao)));
+   form.querySelector('[data-limpar]').hidden=!Object.values(filtros).some(Boolean);
+   corpo.querySelector('[role=status]').textContent=res.length?(res.length===1?'1 registro':res.length+' registros')+' · Atualizações mais recentes primeiro':'';
+   lista.innerHTML=res.slice(0,limite).map((r,i)=>`<button class="pp-box" type="button" data-linha="${i}">
+    <span class="pp-d-tipo">${esc(r.tipo)} · ${esc(r.categoria)}</span>
+    <strong class="diario-titulo">${esc(r.titulo)}</strong>${situa(r)}
+    <small>${esc([r.vinculos.fornecedor,r.vinculos.nf?'NF '+r.vinculos.nf:''].filter(Boolean).join(' · '))}</small>
+    <small>Aberto por ${esc(r.autor)} · ${esc(hora(r.criado))}</small>
+    <span class="diario-rodape">${esc(r.sequencia)} ${r.sequencia===1?'anotação':'anotações'} <b>Ver histórico →</b></span></button>`).join('');
+   if(!res.length)lista.innerHTML='<div class="diario-vazio">'+(itens.length?'<strong>Nenhum registro encontrado</strong><p>Confira o termo de busca ou limpe os filtros.</p>':'<strong>Ainda não há registros nesta obra</strong><p>Use “Novo registro” para relatar uma avaria, acompanhar uma pendência ou deixar uma orientação para a equipe.</p>')+'</div>';
    lista.querySelectorAll('[data-linha]').forEach(btn=>btn.onclick=()=>tratar(()=>detalhes(res[Number(btn.dataset.linha)])));
    if(res.length>limite){
     const b=document.createElement('button');b.className='pp-link';b.textContent='Ver mais';b.onclick=()=>{limite+=25;filtrar()};lista.append(b);
    }
   }
+  corpo.querySelectorAll('[data-estado]').forEach(b=>b.onclick=()=>{
+   form.elements.situacao.value=b.dataset.estado;limite=25;filtrar();
+  });
   form.onsubmit=e=>e.preventDefault();form.oninput=()=>{limite=25;filtrar()};
   form.querySelector('[data-limpar]').onclick=()=>{for(const k of Object.keys(filtros))form.elements.namedItem(k).value='';filtrar()};
   corpo.querySelector('[data-novo]').onclick=()=>tratar(()=>editor(null));
@@ -231,14 +275,14 @@ function abrirDiario(){
    <div class="pp-d-grid">${select('tipo','Tipo',db.tipos)}<label>Categoria<input required minlength="2" maxlength="60" name="categoria" list="pp-cats" placeholder="Selecione ou escreva"><datalist id="pp-cats">${opcoes(['Recebimento','Estoque','Documentação','Fornecimento','Segurança','Equipamentos','Outros'])}</datalist></label></div>`}
    <div class="pp-d-grid">${select('prioridade','Prioridade',db.prioridades,r?.prioridade)}${select('situacao','Situação',db.situacoes,r?.situacao)}</div>
    <label>${r?'Nova anotação':'Descrição'}<textarea rows="4" required name="texto" minlength="3" maxlength="4000" placeholder="Registre o que aconteceu e a providência tomada"></textarea></label>
-   ${r?'':`<details><summary>Vínculos opcionais</summary><div class="pp-d-grid">
+   ${r?'':`<details><summary>Fornecedor, material, pedido e NF (opcional)</summary><div class="pp-d-grid">
    <label>Fornecedor<input name="fornecedor" list="pp-empresas" maxlength="150"><datalist id="pp-empresas">${empresas}</datalist></label><label>Material<input name="material" list="pp-mats" maxlength="150"><datalist id="pp-mats">${materiais}</datalist></label>
    <label>Referência do pedido<input name="pedido" maxlength="150"></label><label>Nota fiscal<input name="nf" list="pp-notas" maxlength="150"><datalist id="pp-notas">${notas}</datalist></label></div></details>`}
-   <div class="pp-d-grid"><label>Tirar foto<input type="file" accept="image/*" capture="environment" name="foto"></label>
+   <h3>Anexos opcionais</h3><div class="pp-d-grid"><label>Tirar foto<input type="file" accept="image/*" capture="environment" name="foto"></label>
    <label>Fotos, documentos ou e-mails<input type="file" multiple accept=".png,.jpg,.jpeg,.webp,.pdf,.xlsx,.docx,.txt,.msg,.eml" name="arquivos"></label></div>
-   <small>Até 3 anexos por anotação, em 6 blocos de 512 KB. Fotos são otimizadas. Uma anotação salva permanece no histórico.</small>
+   <small>Até 3 arquivos por anotação, com limite total de 3 MB. As fotos são otimizadas. As anotações ficam no histórico.</small>
    <div class="pp-acoes"><button class="btn btn-primary" type="submit">${r?'Acrescentar anotação':'Salvar registro'}</button></div></form>`;
-  d.scrollTop=0;irLista();
+  window.scrollTo(0,0);irLista();
   const f=corpo.querySelector('form');
   f.onsubmit=e=>{
    e.preventDefault();
@@ -253,6 +297,7 @@ function abrirDiario(){
     await db.registrar(dados,r,chave,arquivos);
     if(!ativo())return;
     msg.textContent='Registro salvo. Protocolo '+(r?.protocolo||'DO-'+chave.toUpperCase());
+    for(const k of Object.keys(filtros))filtros[k]='';
     await listar();
    });
   };
@@ -263,9 +308,9 @@ function abrirDiario(){
   if(eventos[eventos.length-1]?.versao!==r.versao){await listar();msg.textContent='O histórico mudou. Abra a versão atualizada.';return}
   const campos={fornecedor:'Fornecedor',material:'Material',pedido:'Pedido',nf:'Nota fiscal'};
   const links=Object.keys(campos).filter(k=>r.vinculos[k]).map(k=>esc(campos[k]+' · '+r.vinculos[k])).join('<br>');
-  corpo.innerHTML=volta()+`<section class="pp-box">${titulo(r)}<small>${esc(r.autor)} · ${esc(hora(r.criado))}</small><p>${links}</p>
-    <button class="btn btn-primary" type="button" data-anotar>+ Anotar ou atualizar</button></section><h3>Histórico da obra</h3>`;
-  d.scrollTop=0;irLista();
+  corpo.innerHTML=volta()+`<article class="pp-box">${titulo(r)}<small>${esc(r.autor)} · ${esc(hora(r.criado))}</small><p>${links}</p>
+    <button class="btn btn-primary" type="button" data-anotar>+ Anotar ou atualizar</button></article><h3>Histórico da ocorrência</h3>`;
+  window.scrollTo(0,0);irLista();
   corpo.querySelector('[data-anotar]').onclick=()=>tratar(()=>editor(r));
   for(const ev of eventos){
    const item=document.createElement('article');item.className='pp-box pp-d-nota';
