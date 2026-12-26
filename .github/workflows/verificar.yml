@@ -1,0 +1,45 @@
+name: Testar download do Plano e Plano
+on:
+  push:
+    branches: [validar-publicacao-regularizar-42]
+permissions:
+  contents: read
+jobs:
+  conferir-publicacao:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    permissions: {}
+    steps:
+      - name: Conferir o APK público quando o site estiver atualizado
+        run: |
+          python3 - <<'PY'
+          import time,hashlib,urllib.request,urllib.error
+          base='https://planoeplanoema.github.io/controle-materiais/'
+          path='downloads/PlanoEPlano-1.0.42.apk'
+          for i in range(52):
+              try:
+                  with urllib.request.urlopen(base+'?instalador=42-'+str(i),timeout=15) as r: pagina=r.read().decode()
+                  if 'href="./'+path+'"' in pagina:
+                      assert hashlib.sha256(pagina.encode()).hexdigest()=='ab24f3efd3228908883650538f7e485ece0baa9c9d16fd03550c85ffc6e9ff22'
+                      with urllib.request.urlopen(base+path,timeout=40) as r:
+                          assert r.status==200 and r.geturl()==base+path
+                          b=r.read(20000000)
+                      assert hashlib.sha256(b).hexdigest()=='7ad95f8a3af3a845583d85f2aea1fa8c85e61e11a54d6ff06f040b0eb69ae35c'
+                      print('OK: APK público idêntico ao assinado, em bytes:',len(b))
+                      assert 'relatorio.js?v=30e' in pagina and 'gestao.js?v=38' in pagina and 'validade.js?v=42' in pagina and 'etiquetas.js?v=42' in pagina and 'etiquetas.css?v=42' in pagina
+                      arquivos={'eventos.js': 'ee2955082574ca143351827823a53aa074cbc94d8db76b23e3f9e0f190397a1e', 'firebase-controle-usuarios.js': '0fa7d2a557f1fe63c0b81e7711dc3439f10756f42c800376c21c95aaa7572ff3', 'gestao.js': 'd50082b1608a63ae2277fe8cba488eb30ee4fbbb74c5fd588470ccce5af4ca95', 'operacao.js': '0bef05f42414dd971a102afbda1ebb12c59fa2dfee6bb7298fc9998e0cb91764', 'painel.js': '44d6f133dea723e1dedf127542a5bbba8c79e2d4323e6cc9b1a4dc2db65bc46d', 'painel.css': '72a9276f1489790d6dfa792f69e32bf5887de2ed74b3fcdbc0d718e1f1197c0d', 'planilha.js': '744df739d99f1729f9aed0dcf1a6a884926030cd6c8a0ce9485f21a88f1e95de', 'etiquetas.js': 'e32a4c67b825fcbb849749b71812aa03efcee34333dc3868116be922d8e9db4e', 'etiquetas.css': 'd3f15c2e81a2abaf0cdda848282eec07ddf65260c794af5c73bb412bd776ed53', 'lotes.js': '89979bec6d9d3902fb7d3a9c580eb155d1d99516256594ada8c1147e35dbe480', 'validade.js': 'bf5b5ce10425fea688981150551695c3d0ff2fbd43cd8cde637dfa3ebff3b357', 'qr-lib.js': 'b3d0546cfdc7f88ea8bf6b5fc409680acd530d2ca8e7c287b46523f7e127b3e0'}
+                      for nome,esperado in arquivos.items():
+                          with urllib.request.urlopen(base+'individual-v5/'+nome+('?v=42' if nome in ['etiquetas.js','etiquetas.css','validade.js','lotes.js','firebase-controle-usuarios.js'] else '?v=38'),timeout=15) as r:
+                              assert hashlib.sha256(r.read()).hexdigest()==esperado,nome
+                      url=base+'downloads/versao-android.txt?t='+str(time.time_ns())
+                      with urllib.request.urlopen(url,timeout=15) as resp:
+                          assert resp.status==200 and resp.geturl()==url
+                          assert hashlib.sha256(resp.read()).hexdigest()=='3861609dc23b4e5bd4d33b0fa3db1a408cac04d97c84f231641bd13d97dbb779'
+                      print('OK: manifesto público assinado conferido')
+                      print('OK: doze arquivos de QR, lotes e painel confirmados na publicação')
+                      break
+              except urllib.error.URLError:
+                  pass
+              time.sleep(8)
+          else:raise RuntimeError('Publicação ainda não confirmada')
+          PY
