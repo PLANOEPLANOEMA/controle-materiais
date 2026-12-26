@@ -1,6 +1,0 @@
-{
-  "dependencies": {
-    "core-js": "3.45.1",
-    "esbuild": "0.25.12"
-  }
-}
