@@ -124,6 +124,7 @@ function ativar(s,auth){
        const lotes=[...x.lotes].sort((a,b)=>a.validade.localeCompare(b.validade));
        linha('Saldo válido',numero(lotes.reduce((n,l)=>l.validade>=window.Lotes.dia()?n+Number(l.saldo):n,0)));
        for(const l of lotes.filter(l=>l.saldo||l.codigo===preferido)){
+         if(l.pendente){linha(l.codigo?'Lote '+l.codigo+' · sem validade':'Sem lote',numero(l.saldo)+' · A conferir');continue}
          const titulo=(l.codigo===preferido?'✓ ':'')+'Lote '+l.codigo;
          linha(titulo+' · '+window.Lotes.exibir(l.validade)+(l.local?' · '+l.local:''),numero(l.saldo)+' · '+l.status);
          if(permite('editar_materiais'))rotulo('Lote '+l.codigo,async()=>{
@@ -188,7 +189,7 @@ function ativar(s,auth){
    try{
      const {itens,movimentos}=await window.__fb.dadosEtiqueta(t==='L'?'M':t);
      if(t==='L'){
-       const pares=await Promise.all(itens.flatMap(x=>(x.lotes||[]).map(async l=>[x,l.codigo,await codigoLote(x,l)])));
+       const pares=await Promise.all(itens.flatMap(x=>(x.lotes||[]).filter(l=>!l.pendente).map(async l=>[x,l.codigo,await codigoLote(x,l)])));
        if(!vigente(v))return;
        const encontrados=pares.filter(p=>p[2]===op.codigo);
        if(encontrados.length!==1)return erro('Lote não encontrado nesta obra.');

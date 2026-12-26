@@ -271,6 +271,11 @@ function selecao(m,qt,preferido='',individual=false){
  const disp=L.disponiveis(m),rot=l=>l.codigo+' · '+L.exibir(l.validade)+' · saldo '+l.saldo;
  box.innerHTML='<label>'+texto(m.nome)+' · Retirar primeiro de<select aria-label="Lote inicial">'+disp.map(l=>'<option value="'+texto(l.codigo)+'">'+texto(rot(l))+'</option>').join('')+'</select></label><div class="pp-aviso" role="status" aria-atomic="true" hidden></div><p aria-live="polite"></p>';
  const sel=box.querySelector('select'),aviso=box.querySelector('.pp-aviso');
+ if(L.pendente(m)){
+   const recado=document.createElement('div');recado.className='pp-pendente';
+   recado.textContent=L.pendente(m)+' a conferir · bloqueado para saída';box.prepend(recado);
+   if(!disp.length){sel.disabled=true;sel.append(new Option('Sem lote disponível',''))}
+ }
  if(disp.some(l=>l.codigo===preferido))sel.value=preferido;
  const conferirCartoes=individual?comparar(m,sel,atualizar):null;
  function atualizar(){
@@ -318,6 +323,85 @@ function planos(kit,n,ms){
  }
  return ar;
 }
+function botaoRegularizar(m,podeEditar){
+ const q=L.pendente(m);
+ if(!Number.isSafeInteger(q)||q<1)return '';
+ return (m.lotes?'<div class="pp-pendente">'+q+' a conferir · bloqueado para saída</div>':'')+
+  (podeEditar?'<button type="button" class="pp-link pp-regularizar" data-regularizar="'+texto(m.id)+'">Regularizar estoque existente</button>':'');
+}
+function regularizar(m){
+ const u=window.acessoSeguro?.atual(),pode=()=>u&&u===window.acessoSeguro?.atual()&&window.auth.pode('editar_materiais');
+ if(!pode())return;
+ const saldo=L.pendente(m),versao=L.versao(m);
+ if(!Number.isSafeInteger(saldo)||saldo<=0)return;
+ const d=document.createElement('dialog');d.id='pp-regularizar';
+ d.setAttribute('aria-labelledby','pp-r-titulo');
+ d.innerHTML='<form><h3 id="pp-r-titulo">Regularizar estoque existente</h3><b class="pp-r-nome"></b>'+
+ '<div class="pp-grade pp-r-resumo"><div>Saldo físico<b></b></div><div>A conferir<b></b></div></div>'+
+ '<p>Informe os lotes que já estão na obra. Deixe a validade em branco se não souber. O saldo sem identificação ou validade fica bloqueado para retiradas e kits.</p>'+
+ '<div class="pp-r-linhas"></div><button type="button" class="pp-link pp-r-add">+ Adicionar lote</button>'+
+ '<div class="pp-r-total" role="status"></div><p role="alert"></p><div class="pp-r-acoes"><button class="btn btn-secondary" type="button">Cancelar</button><button class="btn btn-primary" type="submit">Salvar conferência</button></div></form>';
+ const f=d.querySelector('form'),lista=f.querySelector('.pp-r-linhas'),msg=f.querySelector('[role=alert]'),retorno=f.querySelector('[role=status]'),b=f.querySelector('[type=submit]');
+ f.querySelector('.pp-r-nome').textContent=m.nome;
+ f.querySelectorAll('.pp-r-resumo b').forEach((a,i)=>a.textContent=i?saldo:m.quantidade);
+ const add=f.querySelector('.pp-r-add');
+ function incluir(l={}){
+   const r=document.createElement('div');r.className='pp-lote';
+   r.innerHTML='<div class="pp-grade"><label>Lote<input required maxlength="48"></label><label>Quantidade<input type="number" inputmode="numeric" required min="1" step="1"></label><label>Validade<input type="date"></label><label>Local no estoque<input maxlength="60"></label></div><button type="button">Remover lote</button>';
+   const [cod,n,dt,local]=r.querySelectorAll('input');
+   cod.value=l.codigo||'';n.value=l.saldo||'';n.max=saldo;local.value=l.local||'';
+   r.querySelector('button').onclick=()=>{r.remove();atualizar()};
+   r.ler=()=>({codigo:cod.value.trim(),saldo:Number(n.value),validade:dt.value,local:local.value.trim()});
+   lista.append(r);return cod;
+ }
+ const parcelas=()=>Array.from(lista.children,r=>r.ler());
+ let envio=false;
+ function atualizar(){
+   if(envio)return;
+   msg.textContent='';
+   const ps=parcelas(),usado=ps.reduce((s,p)=>s+p.saldo,0);
+   const livre=saldo-usado,retido=livre+ps.reduce((s,p)=>s+(!p.validade||!p.codigo?p.saldo:0),0);
+   b.disabled=livre<0;
+   retorno.textContent=livre<0?'Excede o saldo em '+(-livre)+'.':'Sem lote: '+livre+' · A conferir após salvar: '+retido;
+   b.textContent=retido===saldo?'Salvar e bloquear saldo pendente':'Salvar conferência';
+ }
+ for(const l of m.lotes||[])if(l.pendente&&l.codigo)incluir(l);
+ if(!lista.childElementCount)incluir();
+ add.onclick=()=>{incluir().focus();atualizar()};
+ f.oninput=atualizar;atualizar();
+ const cancelar=f.querySelector('.pp-r-acoes [type=button]');
+ cancelar.onclick=()=>{if(!envio)d.close()};
+ d.oncancel=e=>{if(envio)e.preventDefault()};
+ const observar=new MutationObserver(()=>{if(!pode()||!document.body.classList.contains('autorizado'))d.close()});
+ observar.observe(document.body,{attributes:true,attributeFilter:['class','hidden']});
+ d.onclose=()=>{observar.disconnect();d.remove()};
+ f.onsubmit=async e=>{
+   e.preventDefault();if(envio||!pode())return;
+   try{
+     const rows=parcelas(),lotes=L.regularizar(m,rows);
+     if(L.pendente({lotes})===saldo&&!confirm('Todo o saldo a conferir continuará bloqueado para saídas até você informar lote e validade. Confirmar?'))return;
+     envio=true;f.querySelectorAll('button,input').forEach(i=>i.disabled=true);
+     msg.textContent='';retorno.textContent='Salvando conferência…';
+     const salvo=await window.__fb.regularizarEstoque(m.id,versao,rows,chave());
+     if(!pode())return;
+     const appM=window.appMateriais;
+     appM.materiais=appM.materiais.map(x=>x.id===m.id&&L.versao(x)===versao?{...x,lotes:salvo.lotes,conferencia:salvo.conferencia,dataAtualizacao:salvo.dataAtualizacao}:x);
+     d.close();appM.buscarMateriais();window.appPainelMateriais?.renderizar();
+     window.app.mostrarAlerta('Saldo preservado. Restam '+L.pendente(salvo)+' a conferir.','success');
+   }catch(e){
+     envio=false;f.querySelectorAll('button,input').forEach(i=>i.disabled=false);atualizar();
+     msg.textContent=e.code==='kit/validation'?e.message:'Sem confirmação. Confira a conexão e atualize o estoque antes de repetir.';
+   }
+ };
+ document.body.append(d);d.showModal();
+}
+document.addEventListener('click',ev=>{
+ const b=ev.target.closest?.('#materiaisContainer [data-regularizar]');
+ if(!b||el('pp-regularizar'))return;
+ const m=estoque().find(x=>String(x.id)===b.dataset.regularizar);
+ if(m)regularizar(m);
+});
+
 function entrada(x){
  const u=window.acessoSeguro.atual();if(!u||!window.auth.pode('editar_materiais'))return;
  const d=el('pp-entrada'),form=d.querySelector('form'),box=el('pp-recibo'),aviso=el('pp-erro-entrada');
@@ -369,5 +453,5 @@ function entrada(x){
    finally{b.disabled=false}
  };d.querySelector('.btn-group [type=button]').onclick=()=>d.close();d.showModal();
 }
-window.Validade={codigo,cadastro,configurar,abrirRetirada,retirada,kit,planos,resumo,entrada,selo};
+window.Validade={botaoRegularizar,codigo,cadastro,configurar,abrirRetirada,retirada,kit,planos,resumo,entrada,selo};
 })();

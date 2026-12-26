@@ -153,7 +153,7 @@ export async function salvarMateriaisNaNuvem(materiais) {
     const anterior=await tx.get(a),copia=await tx.get(b);
     const x=anterior.data()||{},y=copia.data()||{};
     const ms=Array.isArray(y.materiais)&&(!Array.isArray(x.materiais)||Number(y.materiaisUpdatedAt)>Number(x.updatedAt||0))?y.materiais:x.materiais||[];
-    const igual=l=>JSON.stringify(l.map(x=>[x.codigo,x.saldo,x.validade,x.fabricacao,x.recebimento,x.local,x.custo]));
+    const igual=l=>JSON.stringify(l.map(x=>[x.codigo,x.saldo,x.validade,x.fabricacao,x.recebimento,x.local,x.custo,!!x.pendente,!!x.regularizado]));
     for(const m of ms) {
       const novo=lista.find(a=>a.id===m.id);
       if(m.lotes&&(!novo?m.quantidade>0:!novo.lotes||igual(novo.lotes)!==igual(m.lotes)))throw Error('Recarregue os lotes.');
@@ -443,7 +443,15 @@ export async function estornarBaixaKitNaNuvem(idBaixaKit) {
       const indice = materiais.findIndex(m => String(m.id) === key);
       if (indice < 0) throw erroValidacaoKit(`O material ${item.nome} não existe mais no estoque. Recrie o material antes de estornar; nenhum dado foi alterado.`);
       const material = materiais[indice];
-      const troca=material.lotes||item.plano?globalThis.Lotes.aplicar(material,item.quantidade,item.plano,true):{};
+      let troca={};
+      if(material.lotes&&!item.plano){
+        // Uma baixa anterior ao controle de lotes não informa de qual lote saiu.
+        const lotes=material.lotes.map(l=>({...l})),pend=lotes.find(l=>l.pendente&&!l.codigo);
+        if(pend)pend.saldo+=item.quantidade;
+        else lotes.push({codigo:'',validade:'',recebimento:'',saldo:item.quantidade,pendente:true,regularizado:true});
+        globalThis.Lotes.conferir({lotes,quantidade:Number(material.quantidade)+item.quantidade});
+        troca={lotes};
+      }else if(material.lotes||item.plano)troca=globalThis.Lotes.aplicar(material,item.quantidade,item.plano,true);
       atualizados.set(key, { ...material,...troca, quantidade: (Number(material.quantidade) || 0) + item.quantidade, dataAtualizacao: agoraIso });
     }
     const materiaisNovos = materiais.map(m => atualizados.get(String(m.id)) || m);
@@ -747,6 +755,20 @@ export async function renomearGrupo(antigo,novo){
    return {grupos,materiais:mudou?materiais:null,resultado:grupos};
  });
 }
+export async function regularizarEstoque(id,versao,parcelas,operacao){
+ const L=globalThis.Lotes;
+ L.exigir(/^[a-f0-9]{32}$/.test(operacao),'Identificação inválida.');
+ return mudarEstoque(async(ms,tx,g,y,s)=>{
+   const itens=ms.filter(x=>x.id===id),m=itens[0];
+   L.exigir(itens.length===1,'Atualize o estoque antes de continuar.');
+   if(m.conferencia?.id===operacao&&m.conferencia.uid===s.uid)return {resultado:m};
+   L.exigir(L.versao(m)===versao,'O saldo ou os lotes mudaram. Feche, atualize o estoque e confira novamente.');
+   const lotes=L.regularizar(m,parcelas),agora=new Date().toISOString();
+   const novo={...m,lotes,dataAtualizacao:agora,conferencia:{id:operacao,uid:s.uid,quando:agora,anterior:L.pendente(m),restante:L.pendente({lotes})}};
+   return {materiais:ms.map(x=>x===m?novo:x),resultado:novo};
+ });
+}
+
 export async function receberMaterial(id,origem,n,lote,operacao){
  if(!Number.isSafeInteger(n)||n<1||!/^[a-f0-9]{32}$/.test(operacao))throw Error();
  return mudarEstoque(async(ms,tx,g,y,s)=>{
@@ -765,6 +787,7 @@ export async function receberMaterial(id,origem,n,lote,operacao){
      const L=globalThis.Lotes;L.conferir(m);
      if(lote.validade<L.dia())throw erroValidacaoKit('Não é possível receber lote vencido.');
      const item=m.lotes.find(l=>L.normalizar(l.codigo)===L.normalizar(lote.codigo));
+     if(item?.pendente)throw erroValidacaoKit('Regularize o saldo existente desse lote antes de registrar uma entrada.');
      if(item&&['validade','fabricacao','local','custo'].some(k=>(item[k]??'')!==(lote[k]??'')))throw erroValidacaoKit('Este lote já tem dados diferentes. Confira a identificação.');
      proximo.lotes=item?m.lotes.map(l=>l===item?{...l,saldo:l.saldo+n}:l):[...m.lotes,{...lote,saldo:n}];
      L.conferir(proximo);
@@ -798,7 +821,7 @@ export async function dadosEtiqueta(tipo) {
    if (!Array.isArray(lista)||!Array.isArray(historico)) throw Error();
    // Projeção mínima da consulta. Jamais encaminhar fotos, assinaturas ou textos de observação.
    const itens=lista.map(m=>({id:m.id,nome:m.nome,origem:material?m.dataCriacao:m.criadoEm,
-     ...(material&&m.lotes?{lotes:m.lotes.map(l=>({codigo:l.codigo,validade:l.validade,saldo:l.saldo,local:l.local||'',status:globalThis.Lotes.situacao(l,m.faixas)}))}:{}),
+     ...(material&&m.lotes?{lotes:m.lotes.map(l=>({codigo:l.codigo,validade:l.validade,saldo:l.saldo,...(l.pendente?{pendente:true}:{}),local:l.local||'',status:globalThis.Lotes.situacao(l,m.faixas)}))}:{}),
      ...(!material?{patrimonio:m.patrimonio||''}:{}),
      quantidade:material?m.quantidade:1,unidade:material?m.unidade:'un.'}));
    const operacao=['admin','almoxarife'].includes(s.role);
